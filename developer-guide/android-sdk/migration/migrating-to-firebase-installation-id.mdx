@@ -1,19 +1,28 @@
 ---
 title: "Migrating to Firebase Installation ID"
 description: "Update your Android integration to the Firebase Installation ID when you upgrade to MoEngage Android BOM 4.4.0."
-keywords: ["Firebase Installation ID migration", "Android BOM 4.4.0 migration", "passInstallationId", "onRegistered callback", "firebase_messaging_installation_id_enabled", "MoEngage Android breaking change"]
+keywords: ["Firebase Installation ID migration", "Android BOM 4.4.0 migration", "passInstallationId", "onRegistered callback", "firebase_messaging_installation_id_enabled", "MoEngage Android breaking change", "FCM registration token deprecated", "getToken deprecated", "onNewToken deprecated"]
 ---
 
-From MoEngage Android BOM 4.4.0, the SDK registers devices for push using the Firebase Installation ID, which is the identifier that Firebase assigns to each installation of an application on a device.
+## Overview
 
-The changes this migration requires depend on which component registers the push token in your application. Identify your case below, then complete the steps for that case.
+The Firebase Installation ID (FID) is the identifier that Firebase assigns to each installation of an application on a device. From MoEngage Android BOM 4.4.0, the MoEngage Android SDK registers devices for push notifications with the Firebase Installation ID instead of the FCM registration token. MoEngage Android BOM 4.4.0 also deprecates the MoEngage token APIs that [Case 2](#case-2-your-application-registers-the-token) lists.
 
-## Which Case Applies to Your Application
+For why Google is replacing FCM registration tokens, the impact on end users and marketers, and the consequences of not migrating, refer to [Firebase Installation ID: What Changes for Android Push](/user-guide/campaigns-and-channels/mobile-push/notification-features-and-behavior/firebase-installation-id-migration).
+
+## Impact of the Migration
+
+- **Stored identifier.** MoEngage stores the Firebase Installation ID for each device in place of the FCM registration token.
+- **Identifier rotation.** Firebase rotates or deletes a Firebase Installation ID when the user uninstalls or reinstalls the application, when the user clears the application or device cache, and after 270 days of inactivity. Firebase invokes the `onRegistered` callback on each rotation or deletion, and the new Firebase Installation ID must reach MoEngage on every invocation. In [Case 1](#case-1-the-moengage-sdk-registers-the-token), the MoEngage Android SDK passes the rotated Firebase Installation ID to MoEngage. In [Case 2](#case-2-your-application-registers-the-token), your application passes the rotated Firebase Installation ID to MoEngage. Refer to [Monitor the Firebase installation ID lifecycle](https://firebase.google.com/docs/projects/manage-installations#monitor-id-lifecycle).
+
+## Applicable Migration Case
+
+The changes that this migration requires depend on which component registers the push token in your application. Identify the applicable case below, and then complete the steps for that case.
 
 | Your integration | Case | Required |
 | --- | --- | --- |
-| The MoEngage SDK registers the token. Your application declares `com.moengage.firebase.MoEFireBaseMessagingService` in the manifest file and does not opt out of token registration. | [Case 1](#case-1-the-moengage-sdk-registers-the-token) | Mandatory. This is a breaking change. |
-| Your application registers the token through its own messaging service and passes it to the MoEngage SDK. | [Case 2](#case-2-your-application-registers-the-token) | Recommended. The previous APIs are deprecated. |
+| The MoEngage SDK registers the token. Your application declares `com.moengage.firebase.MoEFireBaseMessagingService` in the manifest file and does not opt out of token registration. | [Case 1](#case-1-the-moengage-sdk-registers-the-token) | Mandatory. Case 1 is a breaking change. |
+| Your application registers the token through its own messaging service and passes it to the MoEngage SDK. | [Case 2](#case-2-your-application-registers-the-token) | Recommended. The MoEngage token APIs are deprecated. |
 
 ## Case 1: The MoEngage SDK Registers the Token
 
@@ -21,7 +30,7 @@ This case is a breaking change. Complete all three steps, in order.
 
 ### Step 1: Update the Firebase Messaging Library
 
-Update `com.google.firebase:firebase-messaging` to 25.1.2 or higher. Refer to the [Firebase Android release notes](https://firebase.google.com/support/release-notes/android#messaging_v25-1-2) for this version.
+Update `com.google.firebase:firebase-messaging` to 25.1.2 or higher. Refer to the [Firebase Android release notes for Cloud Messaging 25.1.2](https://firebase.google.com/support/release-notes/android#messaging_v25-1-2).
 
 ### Step 2: Enable the Firebase Installation ID
 
@@ -45,7 +54,7 @@ Upgrade to MoEngage Android BOM 4.4.0 or above. Refer to the [Android SDK releas
 
 ### Impact
 
-This migration is mandatory. Complete all three steps correctly, because an incomplete migration affects reachability and causes a push token drop.
+This migration is mandatory. Complete all three steps correctly, because an incomplete migration affects reachability and causes a push token drop. Without the migration, the MoEngage Android SDK cannot register new installations of your application for push notifications, and MoEngage reports them as an Installation ID drop. Refer to [How to Fix Installation ID Drop?](/developer-guide/android-sdk/troubleshooting-and-faqs/how-to-fix-installation-id-drop).
 
 ## Case 2: Your Application Registers the Token
 
@@ -198,6 +207,6 @@ MoEFireBaseHelper.getInstance().removeInstallationIdListener(installationIdListe
 
 ### Impact
 
-Case 2 is not a breaking change. Your application keeps registering for push on BOM 4.4.0 without these API changes, because it supplies the identifier itself. Only [Case 1](#case-1-the-moengage-sdk-registers-the-token) is mandatory.
+Case 2 is not a breaking change. Your application keeps registering for push on BOM 4.4.0 without the Step 4 to Step 8 API changes, because your application supplies the Firebase Installation ID to the MoEngage SDK. Only [Case 1](#case-1-the-moengage-sdk-registers-the-token) is mandatory.
 
-MoEngage still recommends the migration. The Installation ID remains available when Firebase refreshes or drops the push token, which keeps reachability consistent, and it replaces the token APIs, which are deprecated.
+MoEngage still recommends completing the Step 4 to Step 8 API changes. The Firebase Installation ID remains available when Firebase refreshes or drops the FCM registration token, which keeps reachability consistent, and the Installation ID APIs replace the deprecated MoEngage token APIs.

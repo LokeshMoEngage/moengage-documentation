@@ -1,0 +1,131 @@
+---
+title: "Firebase Installation ID: What Changes for Android Push"
+sidebarTitle: "Firebase Installation ID Migration"
+description: "Understand why Google is replacing FCM registration tokens with Firebase Installation IDs, how the change affects Android push, and what to do about it."
+keywords: ["Firebase Installation ID", "FID", "FCM registration token deprecated", "Android push token deprecation", "firebase-messaging 25.1.0", "Android BOM 4.4.0", "Installation ID drop"]
+---
+
+Google has deprecated FCM registration tokens for Android push notifications and is moving to Firebase Installation IDs. Android push notifications continue to work today. To keep them working after Google removes token support, upgrade to MoEngage Android BOM 4.4.0 or above and complete the [Firebase Installation ID migration](#steps-to-migrate).
+
+## What Is Changing
+
+Every Android device that receives push notifications through Firebase Cloud Messaging (FCM) has an identifier that tells FCM where to deliver a notification. FCM uses the **FCM registration token** as this identifier.
+
+Google is replacing the registration token with the **Firebase Installation ID (FID)**. Firebase assigns a Firebase Installation ID to each installation of your app on a device. Firebase services share the same Firebase Installation ID.
+
+| | FCM registration token (old) | Firebase Installation ID (new) |
+| :--- | :--- | :--- |
+| Status | Deprecated by Google | Recommended by Google |
+| Typical length | About 140 characters | 22 characters |
+| How the app gets it | `getToken()` and `onNewToken()` | `register()` and `onRegistered()` |
+
+This change applies only to Android push notifications sent through FCM. This change does not affect iOS push (APNs), Huawei push (HMS Push Kit), or web push.
+
+## Reason for the Change
+
+The change comes from Google. In `firebase-messaging` 25.1.0 (June 2026), Google deprecated:
+
+- The Android APIs that apps use to get and refresh registration tokens: `getToken`, `deleteToken`, and `onNewToken`.
+- The `token` field that servers use to send notifications, in favor of a new `fid` field.
+
+During the migration period, FCM accepts both registration tokens and Firebase Installation IDs. Google has not announced a date for the end of registration token support. Platform deprecations of this kind can take effect with little notice, so MoEngage recommends that you migrate now instead of waiting for a deadline.
+
+For details, refer to:
+
+- [Firebase Android release notes for Cloud Messaging 25.1.0](https://firebase.google.com/support/release-notes/android#messaging_v25-1-0)
+- [Access the Firebase Installation ID](https://firebase.google.com/docs/cloud-messaging/android/get-started#access-firebase-installation-id)
+- [Manage FCM registrations](https://firebase.google.com/docs/cloud-messaging/manage-tokens)
+
+## Impact
+
+<Tabs>
+  <Tab title="End Users">
+    - **Today:** Devices registered with either a registration token or a Firebase Installation ID continue to receive push notifications.
+    - **After Google removes token support:** Android devices still registered with a registration token stop receiving push notifications until your app registers them with a Firebase Installation ID.
+  </Tab>
+  <Tab title="Marketing Teams">
+    - **Campaigns:** You create, target, and send Android push campaigns as you do today.
+    - **Reachability and analytics:** MoEngage reports [reachable users](/user-guide/campaigns-and-channels/mobile-push/notification-features-and-behavior/android-push-permission-and-reachability), deliveries, impressions, and clicks as it does today.
+    - **[Uninstall tracking](/user-guide/settings/analytics/uninstall-tracking):** MoEngage detects uninstalls for devices on Firebase Installation IDs in the same way as for devices on registration tokens.
+    - **Test campaigns:** A **Firebase Installation ID** option is available alongside the existing push token option, so you can send a [test campaign](/user-guide/campaigns-and-channels/mobile-push/create/create-push-campaigns#step-2-define-content) to a device by its Firebase Installation ID.
+  </Tab>
+  <Tab title="Developers">
+    The work your developers need to do depends on which component registers the device for push in your app.
+
+    | Your setup | What applies |
+    | :--- | :--- |
+    | The MoEngage SDK registers the device for push. Your app uses the MoEngage messaging service and has not opted out of token registration. | [Migration](/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id#case-1-the-moengage-sdk-registers-the-token) is mandatory when you upgrade to MoEngage Android BOM 4.4.0 or above, because that version registers devices only with Firebase Installation IDs. |
+    | Your app registers the device for push and passes the identifier to the MoEngage SDK. | [Migration](/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id#case-2-your-application-registers-the-token) is recommended. Your app continues to work on the new SDK, but the MoEngage token APIs are deprecated and stop working when Google removes token support. |
+    | You send device identifiers to MoEngage from your servers, for example through APIs or imports. | Declare the identifier type, Firebase Installation ID or registration token, for each device that you import. For details, refer to the [Track Device API](/api/device/track-device). |
+
+    For the migration steps, refer to [Steps to Migrate](#steps-to-migrate).
+  </Tab>
+</Tabs>
+
+## MoEngage Support for Firebase Installation IDs
+
+MoEngage supports both registration tokens and Firebase Installation IDs, and sends each notification to FCM in the format that matches the device. Devices that have not migrated continue to receive notifications while Google supports registration tokens.
+
+The following versions register devices with Firebase Installation IDs:
+
+| SDK or integration | Version |
+| :--- | :--- |
+| Android SDK | BOM [4.4.0](/release-notes/sdks/android#23rd-september-2026) (Android SDK 15.03.00) |
+| React Native SDK | Core [13.0.0](/release-notes/sdks/react-native#1st-october-2026) |
+| Expo plugin | [2.0.0](/release-notes/sdks/expo-react-native#1st-october-2026) |
+| Segment Android plugin | [4.3.0](/release-notes/sdks/segment#23rd-september-2026) |
+| mParticle Android Kit | [3.3.0](/release-notes/sdks/mparticle#23rd-september-2026) |
+| Flutter SDK | Core [11.1.0](/release-notes/sdks/flutter#17th-november-2026) |
+| Cordova SDK | Core [11.0.0](/release-notes/sdks/cordova#18th-november-2026) |
+| Capacitor SDK | Core [8.0.0](/release-notes/sdks/capacitor#18th-november-2026) |
+| Unity SDK | Not yet available |
+
+## Steps to Migrate
+
+<Steps>
+  <Step title="Update the Firebase Messaging Library">
+    Use `com.google.firebase:firebase-messaging` 25.1.2 or above.
+  </Step>
+  <Step title="Upgrade the MoEngage SDK">
+    Use MoEngage Android BOM 4.4.0 or above. For a cross-platform SDK or partner integration, use a version listed in [MoEngage Support for Firebase Installation IDs](#moengage-support-for-firebase-installation-ids).
+  </Step>
+  <Step title="Complete the Migration for Your Integration">
+    Follow the case that matches your integration in the migration guide for your SDK:
+    - [Android](/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id)
+    - [Flutter](/developer-guide/flutter-sdk/migration/migrating-to-firebase-installation-id)
+    - [Cordova](/developer-guide/cordova-sdk/migration/migrating-to-firebase-installation-id)
+    - [Capacitor](/developer-guide/capacitor-sdk/migration/migrating-to-firebase-installation-id)
+  </Step>
+  <Step title="Release the Updated App">
+    Each device moves to a Firebase Installation ID when the user installs the update and opens the app.
+  </Step>
+  <Step title="Verify the Release">
+    Confirm that new Android installs of the updated app appear in your push-reachable audience. To resolve an Installation ID drop, refer to [How to Fix Installation ID Drop?](/developer-guide/android-sdk/troubleshooting-and-faqs/how-to-fix-installation-id-drop).
+  </Step>
+</Steps>
+
+## Consequences of Not Migrating
+
+- **Today:** Devices continue to receive push notifications for as long as FCM supports registration tokens.
+- **After Google removes token support:** Android devices still on registration tokens stop receiving push notifications. Users move to a Firebase Installation ID only after they update your app, so a late migration leaves part of your audience unreachable until those users update.
+- **On upgrade to BOM 4.4.0, when the MoEngage SDK registers for push:** If you upgrade without completing [Case 1](/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id#case-1-the-moengage-sdk-registers-the-token), the MoEngage SDK cannot register new installs for push. MoEngage excludes these devices from the push-reachable audience and reports them as an Installation ID drop. For the fix, refer to [How to Fix Installation ID Drop?](/developer-guide/android-sdk/troubleshooting-and-faqs/how-to-fix-installation-id-drop).
+
+## FAQs
+
+<AccordionGroup>
+  <Accordion title="When does FCM registration token support end?">
+    Google has not announced a date. MoEngage notifies you if Google publishes one. MoEngage recommends that you migrate now so that your app is ready when the change takes effect.
+  </Accordion>
+  <Accordion title="Do existing users stop receiving notifications now?">
+    Existing devices continue to receive notifications while Google supports registration tokens. Each device moves to a Firebase Installation ID when the user updates to your migrated app version.
+  </Accordion>
+  <Accordion title="Do I need to change anything in my campaigns?">
+    Campaign creation, targeting, and reporting are unchanged.
+  </Accordion>
+  <Accordion title="Does this change affect iOS or web push?">
+    This change applies only to Android push notifications sent through Firebase Cloud Messaging.
+  </Accordion>
+  <Accordion title="Whom can I contact with questions?">
+    Contact your MoEngage Customer Success Manager or [raise a support ticket](/user-guide/contact-support/raise-a-support-ticket-through-moengage-dashboard).
+  </Accordion>
+</AccordionGroup>
