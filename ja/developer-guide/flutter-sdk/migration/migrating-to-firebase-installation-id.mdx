@@ -1,0 +1,155 @@
+---
+title: "Firebase Installation ID への移行"
+description: "moengage_flutter 11.1.0 にアップグレードする際に、Flutter アプリケーションの Android 統合を Firebase Installation ID に対応させます。"
+keywords: ["Firebase Installation ID migration", "moengage_flutter 11.1.0 migration", "passFirebaseInstallationId", "getFirebaseInstallationId", "setFirebaseInstallationIdCallbackHandler", "passFCMPushToken deprecated", "firebase_messaging_installation_id_enabled", "MoEngage Flutter breaking change"]
+---
+
+`moengage_flutter` 11.1.0 以降、SDK は Firebase Installation ID を使用してプッシュ用に Android デバイスを登録します。Firebase Installation ID は、デバイス上のアプリケーションの各インストールに Firebase が割り当てる識別子です。この移行は Android にのみ適用されます。iOS の統合は変更されません。
+
+この移行で必要な変更は、アプリケーションでプッシュトークンを登録するコンポーネントによって異なります。以下で該当するケースを特定し、そのケースの手順を完了してください。
+
+## アプリケーションに該当するケース {#which-case-applies-to-your-application}
+
+| 統合の状態 | ケース | 必要性 |
+| --- | --- | --- |
+| MoEngage SDK がトークンを登録します。アプリケーションは、バージョン 10.4.0 以降プラグインが自動的に宣言する `MoEFireBaseMessagingService` を使用しており、トークン登録をオプトアウトしていません。 | [ケース 1](#case-1-the-moengage-sdk-registers-the-token) | 必須。これは破壊的変更です。 |
+| アプリケーションが独自のメッセージングサービスを通じてトークンを登録し、MoEngage SDK に渡します。 | [ケース 2](#case-2-your-application-registers-the-token) | 推奨。以前の API は非推奨です。 |
+
+## ケース 1: MoEngage SDK がトークンを登録する場合 {#case-1-the-moengage-sdk-registers-the-token}
+
+このケースは破壊的変更です。3 つの手順をすべて順番に完了してください。
+
+### ステップ 1: Firebase Messaging ライブラリを更新する {#step-1-update-the-firebase-messaging-library}
+
+Flutter プロジェクトの `android/app/build.gradle` ファイルで、`com.google.firebase:firebase-messaging` を 25.1.2 以上に更新します。このバージョンについては、[Firebase Android リリースノート](https://firebase.google.com/support/release-notes/android#messaging_v25-1-2)を参照してください。
+
+### ステップ 2: Firebase Installation ID を有効にする {#step-2-enable-the-firebase-installation-id}
+
+`android/app/src/main/AndroidManifest.xml` ファイルに次のメタデータを追加します。
+
+<CodeGroup>
+
+```xml AndroidManifest.xml wrap
+<meta-data
+    android:name="firebase_messaging_installation_id_enabled"
+    android:value="true" />
+```
+
+</CodeGroup>
+
+詳細については、[Firebase Installation ID へのアクセスに関する Firebase のドキュメント](https://firebase.google.com/docs/cloud-messaging/android/get-started#access-firebase-installation-id)を参照してください。
+
+### ステップ 3: MoEngage プラグインをアップグレードする {#step-3-upgrade-the-moengage-plugin}
+
+`moengage_flutter` を 11.1.0 以上にアップグレードします。このリリースに含まれるプラグインのバージョンについては、[Flutter SDK のリリースノート](/ja/release-notes/sdks/flutter#17th-november-2026)を参照してください。
+
+### 影響 {#impact}
+
+この移行は必須です。移行が不完全だと到達可能性に影響し、プッシュトークンのドロップが発生するため、3 つの手順すべてを正しく完了してください。
+
+## ケース 2: アプリケーションがトークンを登録する場合 {#case-2-your-application-registers-the-token}
+
+まず [ケース 1](#case-1-the-moengage-sdk-registers-the-token) のステップ 1、ステップ 2、ステップ 3 を完了してから、以下の API の変更を適用します。置き換え後の API は `moengage_flutter` 11.1.0 以降でのみ使用できるため、アップグレード前にこれらの変更を適用するとコンパイルエラーが発生します。
+
+次の表に置き換えの概要を示します。最初の 2 つは、このケースのすべての統合に適用されます。残りは、アプリケーションが現在記載の API を呼び出している場合にのみ適用されます。以下の手順のコードブロックには置き換え後の API のみを示しているため、コピーしたコードをそのまま使用できます。
+
+| 以前の API | 置き換え後 | クラス | 適用される条件 |
+| --- | --- | --- | --- |
+| `onNewToken` | `onRegistered` | `FirebaseMessagingService` を拡張するメッセージングサービスクラス | 常に |
+| `passFCMPushToken` | `passFirebaseInstallationId()` | `MoEngageFlutter` | 常に |
+| `setPushTokenCallbackHandler` | `setFirebaseInstallationIdCallbackHandler()` | `MoEngageFlutter` | アプリケーションがプッシュトークンのコールバックを設定している |
+| なし | `getFirebaseInstallationId()` | `MoEngageFlutter` | アプリケーションが保存されている Installation ID を読み取る必要がある |
+
+### ステップ 4: onNewToken を onRegistered に移行する {#step-4-migrate-onnewtoken-to-onregistered}
+
+`FirebaseMessagingService` を拡張する Android のメッセージングサービスクラスで、`onNewToken` コールバックを `onRegistered` に置き換えます。コールバックはプッシュトークンではなく Installation ID を受け取ります。
+
+| 以前 | 現在 |
+| --- | --- |
+| `onNewToken(token: String)` | `onRegistered(installationId: String)` |
+
+以下のコードブロックが置き換え後のコードです。そのままコピーしてください。
+
+<CodeGroup>
+
+```Kotlin Kotlin wrap
+override fun onRegistered(installationId: String) {
+}
+```
+
+
+```Java Java
+@Override
+public void onRegistered(@NonNull String installationId) {
+}
+```
+
+</CodeGroup>
+
+詳細については、[onRegistered コールバックに関する Firebase のドキュメント](https://firebase.google.com/docs/cloud-messaging/android/get-started#implement-the-onregistered-callback)を参照してください。
+
+### ステップ 5: passFCMPushToken を passFirebaseInstallationId に移行する {#step-5-migrate-passfcmpushtoken-to-passfirebaseinstallationid}
+
+`passFCMPushToken` の代わりに `passFirebaseInstallationId()` を呼び出して、Installation ID を MoEngage SDK に渡します。この呼び出しは `MoEngageFlutter` で行います。
+
+| 以前 | 現在 |
+| --- | --- |
+| `passFCMPushToken(String pushToken)` | `passFirebaseInstallationId(String installationId)` |
+
+以下のコードブロックが置き換え後のコードです。そのままコピーしてください。
+
+<CodeGroup>
+
+```dart Dart
+final MoEngageFlutter _moengagePlugin = MoEngageFlutter(YOUR_WORKSPACE_ID);
+_moengagePlugin.passFirebaseInstallationId(installationId);
+```
+
+</CodeGroup>
+
+### ステップ 6: プッシュトークンのコールバックを移行する {#step-6-migrate-the-push-token-callback}
+
+このステップは、アプリケーションがプッシュトークンのコールバックを設定している場合にのみ適用します。`setPushTokenCallbackHandler` の代わりに `setFirebaseInstallationIdCallbackHandler()` を呼び出し、`PushTokenCallbackHandler` を `FirebaseInstallationIdCallbackHandler` に置き換えます。このハンドラーは `PushTokenData` ではなく `FirebaseInstallationIdData` オブジェクトを受け取ります。この呼び出しは `MoEngageFlutter` で行います。
+
+| 以前 | 現在 |
+| --- | --- |
+| `PushTokenCallbackHandler` | `FirebaseInstallationIdCallbackHandler` |
+| `setPushTokenCallbackHandler(handler)` | `setFirebaseInstallationIdCallbackHandler(handler)` |
+
+以下のコードブロックが置き換え後のコードです。そのままコピーしてください。
+
+<CodeGroup>
+
+```dart Dart
+_moengagePlugin.setFirebaseInstallationIdCallbackHandler(
+    (FirebaseInstallationIdData data) {
+  final String installationId = data.installationId;
+});
+```
+
+</CodeGroup>
+
+### ステップ 7: 保存されている Installation ID を読み取る {#step-7-read-the-stored-installation-id}
+
+このステップは、SDK が保持している識別子をアプリケーションで読み取る必要がある場合にのみ適用します。`getFirebaseInstallationId()` を呼び出すと、`FirebaseInstallationIdData` オブジェクトが返されます。SDK が Installation ID を保持していない場合は `null` が返されます。この呼び出しは `MoEngageFlutter` で行います。プラグインには、プッシュトークンに相当する呼び出しはありませんでした。
+
+以下のコードブロックに呼び出しを示します。そのままコピーしてください。
+
+<CodeGroup>
+
+```dart Dart
+final FirebaseInstallationIdData? data =
+    await _moengagePlugin.getFirebaseInstallationId();
+```
+
+</CodeGroup>
+
+<Note>
+  Android コードで `registerForToken`、`getPushToken`、`addTokenListener` などの `MoEFireBaseHelper` の API を直接呼び出している場合は、[Android の移行ガイド](/ja/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id#case-2-your-application-registers-the-token)の該当する手順も完了してください。
+</Note>
+
+### 影響 {#impact}
+
+ケース 2 は破壊的変更ではありません。アプリケーションが識別子を自分で提供するため、これらの API の変更を行わなくても、`moengage_flutter` 11.1.0 でアプリケーションは引き続きプッシュに登録されます。必須なのは [ケース 1](#case-1-the-moengage-sdk-registers-the-token) のみです。
+
+それでも MoEngage は移行を推奨しています。Installation ID は Firebase がプッシュトークンを更新またはドロップしても引き続き使用できるため到達可能性が安定し、非推奨となったトークン API を置き換えます。

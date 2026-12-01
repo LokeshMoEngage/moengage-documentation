@@ -1,0 +1,298 @@
+---
+title: "モバイルプッシュのトラブルシューティング"
+description: "Android と iOS でのモバイルプッシュの配信、レンダリング、インプレッション、ディープリンク、プッシュトークンの問題を診断して修正します。"
+keywords: ["push not received", "blank notification", "push rendering issues", "push image not displayed", "impressions dropping", "deep link not working", "push token drop", "killed state", "Unsubscribed to Push event", "template backup content"]
+---
+
+このページを使用して、エラーコードが表示されないモバイルプッシュの問題を診断します。キャンペーンの失敗の内訳に表示されるエラーについては、[一般的なプッシュエラーのトラブルシューティング](/ja/user-guide/campaigns-and-channels/mobile-push/troubleshooting-and-faqs-mobile-push/troubleshoot-common-push-errors)を参照してください。
+
+## 配信 {#delivery}
+
+### ユーザーがプッシュ通知を受信しない {#users-not-receiving-push-notifications}
+
+Firebase Cloud Messaging (FCM) または Apple Push Notification Service (APNS) が通知を受け付けたにもかかわらず、一部のユーザーが通知を受信しないことがあります。原因は通常、次のいずれかのカテゴリに当てはまります。
+
+- **ユーザーとデバイスの設定**
+  - **通知のブロック**: ユーザーは、オペレーティングシステム (OS) のレベルでアプリの通知をオフにできます。この場合、FCM と APNS はデバイストークンを無効にせず、ユーザーが通知をブロックしたことを MoEngage に伝えません。
+  - **バッテリーとアプリの最適化**: 積極的な省電力機能や Doze モードを備えたデバイス (Motorola の携帯電話など) では、アプリのバックグラウンドアクティビティが制限され、アプリが使用されていないときに配信が妨げられることがあります。一部の省電力アプリも、バックグラウンドプロセスを強制停止します。
+- **ネットワークとサーバー側の問題**
+  - **ネットワーク接続**: デバイスがプッシュ通知を受信するには、Google または Apple のサーバーとの持続的な接続を維持する必要があります。ユーザーが長時間オフラインの場合、プッシュサービスは通知を配信できず、先に Time to Live (TTL) が期限切れになると、通知が届かないことがあります。Google の推定では、常時最大 15% のユーザーが FCM に接続していない可能性があります。
+  - **TTL の期限切れ**: FCM または APNS が TTL 内にデバイスに到達できない場合、通知は配信されずに期限切れになります。
+  - **トークンの無効化の遅延**: アプリがアンインストールされた後、FCM または APNS がデバイストークンを非アクティブとしてマークするまでに時間がかかります。この期間中、MoEngage はアンインストールされたアプリに通知を送信できますが、ユーザーが受信することはありません。
+- **メーカー固有の問題**: 一部のメーカーの省電力機能やメモリ管理機能は、配信を妨げます。新しい OS のアップデートでこれらの問題の一部は解決されていますが、古いデバイスでは残る場合があります。MoEngage は、特定の Lenovo、Micromax、ASUS のモデルで 90～99% の失敗率を確認しています。これらの問題は MoEngage の制御の範囲外です。
+- **企業のファイアウォール**: ネットワークの外部ファイアウォールが、厳格なセキュリティ設定のために受信パケットを拒否し、そのネットワーク上のデバイスへのプッシュ通知をブロックすることがあります。
+
+#### プッシュのベンチマークレポート {#push-benchmark-report}
+
+このレポートには、プッシュキャンペーンの **Delivery Rate**、**Click-Through Rate (CTR)**、**Conversion Rate (CVR)** のベンチマークデータが表示されます。
+
+<img alt="プラットフォーム別の配信率、CTR、CVR を示すプッシュのベンチマークレポート" src="/images/moengage_27d433.png" />
+
+<Info>
+iOS の配信率のベンチマークは、インプレッショントラッキングやデバイスのオプトインステータスを考慮していません。データは 2020 年第 3 四半期 (2020 年 7 月 1 日から 9 月 30 日) のもので、最終更新日は 2020 年 11 月 2 日です。
+</Info>
+
+#### ユーザーのアクティビティ {#user-activity}
+
+プッシュサービスが受け付けた通知の大部分は、配信されません。次のグラフは、これらの未配信の通知を、ユーザーが最後に確認された時期別に分類したものです。
+
+<img alt="ユーザーが最後に確認された時期別の、送信されたが受信されなかった通知の円グラフ: 84% が過去 4 週間に確認されていない" src="/images/push-notifications-sent-not-received-by-last-seen.png" />
+
+MoEngage は直接的な因果関係を確立できませんでしたが、ユーザーの非アクティブ状態と到達率の間には強い相関があります。ユーザーが非アクティブな期間が長いほど、FCM や APNS がそのデバイスに到達するのは難しくなります。通知を受信したユーザーの間でも、直近性 (アプリにどれだけ最近エンゲージしたか) は到達可能性と正の相関があります。
+
+<img alt="ユーザーが最後に確認された時期別の、受信された通知の円グラフ: 37% がキャンペーン当日に最後に確認されている" src="/images/push-notifications-received-by-last-seen.png" />
+
+#### ユーザーのデバイス {#user-devices}
+
+<Info>
+この分析は Android のみを対象としています。FCM が通知を受け付けた後、MoEngage には通知が配信されなかった理由を把握する手段がないため、次の理由は観測データに基づく仮説です。
+</Info>
+
+複数のお客様のキャンペーンにわたって、一部の Android デバイスのモデルでは、他のモデルよりも配信率が大幅に低くなっています。
+
+- Lenovo A6020 と A6000: 失敗率 98～99%。
+- Micromax Canvas シリーズ: 失敗率 90～95%。
+- ASUS のデバイス (モデル Z00AD、Z010D、Z008D、Z00UD、Z00LD): 配信率 4% 未満。
+- Vivo のデバイス (モデル Y11、Y15S、Y27L、Y28、Y57L、V1): 配信率 2～3%。
+
+これらの低い率は、通常、メーカーと Android OS による積極的なバッテリーの最適化が原因です。たとえば、Motorola の携帯電話の Doze モードや App Standby 機能は、デバイスがアイドル状態のときにアプリを深いスリープ状態にするため、配信がブロックされることがあります。同様の問題は、多くの Android Marshmallow デバイスでよく見られます。
+
+### Android アプリが強制終了されているとプッシュ通知が失敗する {#push-notifications-fail-when-the-android-app-is-killed}
+
+アプリがフォアグラウンドまたはバックグラウンドにあるときはプッシュ通知が機能しますが、アプリが強制終了されているときは機能しません。これは、ハイブリッド SDK の統合で発生します。
+
+<Warning>
+これは、React Native のメソッドを使用してプッシュペイロードを MoEngage に渡す場合の既知の制限です。
+</Warning>
+
+最も一般的な原因は、SDK の初期化が正しくないことです。修正するには、次のようにします。
+
+- React Native のメソッドを使用してプッシュペイロードを渡している場合は、ペイロードの処理を MoEngage に任せるか、Android のネイティブメソッドを使用して MoEngage SDK にペイロードを渡します。
+- MoEngage SDK は、ワーカースレッドではなくメインスレッドで、Application クラスの `onCreate()` メソッド内で初期化します。詳細については、[SDK の初期化](/ja/developer-guide/android-sdk/sdk-integration/basic-integration/sdk-initialization)を参照してください。
+
+### Android ユーザーに空白の通知が届く {#android-users-receive-blank-notifications}
+
+これは通常、MoEngage ではなくアプリが通知の表示を制御していて、MoEngage がアンインストールのトラッキングのために送信するサイレントプッシュ通知を処理していない場合に発生します。
+
+1. [サイレントプッシュ通知をテスト](/ja/user-guide/settings/analytics-and-segmentation/uninstall-tracking)して原因を確認します。サイレントプッシュが空白の通知として表示される場合は、**Settings** \> **Analytics and Data** \> **Uninstall tracking** に移動し、**Android Uninstall Tracking** トグルをオフにします。
+   <img alt="Uninstall tracking の設定にある Android Uninstall Tracking トグル" src="/images/moengage_383d82.png" />
+2. [アプリケーションによるプッシュ表示の処理](/ja/developer-guide/android-sdk/push/advanced/push-display-handled-by-application)の説明に従って、サイレントプッシュ通知を処理します。すべてのユーザーがこの変更を含むバージョンのアプリを使用するようになったら、**Android Uninstall Tracking** トグルを再びオンにします。
+
+アプリが複数のサーバー、プロバイダー、または社内サービスからプッシュ通知を受信し、それぞれを正しく処理していない場合にも、空白の通知が表示されます。プッシュが MoEngage からのものである場合に、アプリが通知を表示しようとしないことを確認してください。
+
+さらにサポートが必要な場合は、MoEngage のカスタマーサクセスマネージャー (CSM) またはサポートチームにお問い合わせください。
+
+### 携帯電話番号に対するテストプッシュが失敗する {#test-push-fails-for-a-mobile-number}
+
+テストプッシュ通知を送信すると、次のメッセージで失敗します。
+
+`Installed User not found for Mobile Number = 0000000000`
+
+<img alt="テストプッシュのエラー: Installed User not found for Mobile Number" src="/images/moengage_06d833.png" />
+
+これを修正するには、Mobile Number 属性ではなく、到達可能なユーザーの一意の **ID** にテストを送信します。MoEngage は一意の ID を使用して、ユーザーがプッシュ通知を受信できるかどうかを判断します。この ID は、ユーザープロファイルの **ID** というラベルで確認できます。
+
+<img alt="ユーザープロファイルの一意の ID フィールド" src="/images/moengage_93aff4.png" />
+
+### ユーザーがイベントトリガーのプッシュキャンペーンを受信しない {#users-not-receiving-an-event-triggered-push-campaign}
+
+ユーザーが Do Not Disturb (DND) の期間中である場合、頻度の上限に達している場合、またはキャンペーンの最小遅延の期間内である場合、ユーザーはイベントをトリガーしてもプッシュ通知を受信しないことがあります。これらの理由は、キャンペーンのエラーの内訳に表示されます。詳細については、[一般的なプッシュエラーのトラブルシューティング](/ja/user-guide/campaigns-and-channels/mobile-push/troubleshooting-and-faqs-mobile-push/troubleshoot-common-push-errors#internal-errors)の内部エラーを参照してください。
+
+原因を見つけるには、次のことを確認します。
+
+- ユーザーがキャンペーンのセグメントに含まれていることを確認します。手順については、セグメントの管理の[トラブルシューティング](/ja/user-guide/segment/create-segments/manage-segments#troubleshooting)を参照してください。
+- キャンペーンが停止または一時停止されていないことを確認します。
+- キャンペーンのトリガー条件にネストされたフィルターがないかを確認します。ネストされた AND/OR フィルターはターゲットオーディエンスでは機能しますが、イベントトリガーのキャンペーンのトリガー条件ではサポートされていません。詳細については、[セグメントの組み合わせ](/ja/user-guide/segment/create-segments/rule-based-filter-segments#combining-segments)を参照してください。
+
+## レンダリングと画像 {#rendering-and-images}
+
+### Android でプッシュテンプレートの表示が異なる {#push-templates-render-differently-on-android}
+
+プッシュテンプレートの通知は、デフォルトの通知とは少し異なって表示されます。
+
+| 通知の種類 | 折りたたみ時の高さ | 展開時の高さ |
+| --- | --- | --- |
+| ネイティブ通知 (Basic) | 100 dp | 約 300 dp |
+| カスタム通知: SDK バージョン 11.4.02 未満かつ Push templates モジュールのバージョン 2.4.0 未満 | 64 dp | 256 dp |
+| カスタム通知: SDK バージョン 11.4.02 以上かつ Push templates モジュールのバージョン 2.4.0 以上 | 100 dp | 287 dp |
+
+#### 高さが 64 dp のプッシュテンプレート {#push-templates-with-64-dp-height}
+
+カスタムプッシュ通知のサイズは、[カスタム通知に関する Android のガイドライン](https://developer.android.com/training/notify-user/custom-notification)に従っています。64 dp より高いカスタム通知は一部のデバイスで失敗し、動的なレイアウトも現実的ではないため、MoEngage は高さを Android のガイドラインに制限しています。その結果、デフォルトの通知はカスタム通知よりも高くなります。
+
+展開モードで画像に使用できる領域は次のとおりです。
+
+| 使用できる画像の高さ | ボタンの有無 |
+| --- | --- |
+| 192 dp | なし |
+| 152 dp | あり |
+
+この限られたスペースのため、ネイティブ通知では問題なく表示される画像でも、切り取られることがあります。
+
+#### 高さが 100 dp のプッシュテンプレート {#push-templates-with-100-dp-height}
+
+- より大きな領域を持つプッシュテンプレートは、SDK バージョン 11.4.02 と Push templates モジュールのバージョン 2.4.0 から使用できます。フォントサイズ、間隔、パディングは、基本的な通知と同様です。
+- MoEngage は、アプリ名と色のカスタマイズをサポートしています。
+- 100 dp の通知は、ホワイトリストに登録された相手先ブランド製造 (OEM) でのみ機能します。OEM のスキンのカスタマイズにより、すべてのデバイスでレイアウトが正しくレンダリングされないためです。Google、OnePlus、Samsung、Oppo、Vivo、Motorola がホワイトリストに登録されています。MoEngage は、このリストに追加する OEM をさらにテストしています。
+- ワークスペースに対して OEM を追加でホワイトリストに登録したり、ホワイトリストに登録された OEM を削除したりできます。リストを変更するには、MoEngage のカスタマーサクセスマネージャー (CSM) またはサポートチームにお問い合わせください。
+- MoEngage は、各 OEM の最新の 3 つのスキンバージョンをテストしており、これらは Android 11、10、9 をカバーしています。Android 12 は通知のレイアウトが大きく異なるため含まれていません。3 つのバージョンすべてで 100 dp が正しくレンダリングされる場合、MoEngage はその OEM をホワイトリストに登録します。それ以外の場合、MoEngage は OEM をケースバイケースで検討します。
+- デバイスや OEM で 100 dp がサポートされていない場合は、64 dp のカスタム通知が表示されます。
+
+#### 画像のガイドライン {#image-guidelines}
+
+すべての通知で画像を最適にレンダリングするには、次のようにします。
+
+- テンプレートに推奨されるアスペクト比を使用します。比率はテンプレートや通知にボタンがあるかどうかによって異なり、たとえば基本的な通知では 2.9:1 または 2.8:1、テキストオーバーレイ付きの画像バナーテンプレートでは 1.4:1 または 1.3:1 です。キャンペーンビルダーでは画像フィールドの下に推奨比率が表示され、[プッシュテンプレート](/ja/user-guide/campaigns-and-channels/mobile-push/create/push-templates)にはテンプレートごとの推奨比率が記載されています。
+  推奨比率に近ければ切り取りは最小限になりますが、Android の画面サイズや OEM のカスタマイズはさまざまであるため、一部のデバイスでは切り取られることがあります。たとえば、Redmi のデバイスはプッシュ通知の周囲にパディングを追加するため、通知と画像がさらに切り取られます。
+- 余白が切り取られてもメインのコンテンツが表示されるように、画像のコンテンツを中央に配置します。
+
+![切り取られても残るようにコンテンツを中央に配置した推奨の画像レイアウト](/images/moengage_9f2789.png)
+
+#### スタイル設定された通知が背景色なしで表示される {#stylized-notifications-appear-without-a-background-color}
+
+プッシュテンプレートの通知に HTML テキスト (太字、斜体、下線、取り消し線、テキストの色)、背景色、画像がある場合、SDK は次の順序でレンダリングします。
+
+1. HTML テキストのフィールドとアプリアイコンを使用して、基本的なプッシュ通知をレンダリングします。
+2. 背景色を使用してカスタムレイアウトを描画し、構成されている場合は画像を並行してダウンロードします。
+
+SDK が通知をレンダリングできる時間は約 10 秒です。ネットワークの状態が悪いと、背景や画像のレンダリングが失敗することがあります。両方が失敗すると、通知には背景色のないスタイル設定されたテキストのみが表示されます。
+
+- テキストの色が白で、デバイスがライトモードを使用している場合、ユーザーには空白の通知が表示されます。
+  <img alt="テキストの色が白の場合のライトモードでの空白の通知" src="/images/moengage_196c23.png" style={{ width:"72%" }} />
+- テキストの色が黒で、デバイスがダークモードを使用している場合、ユーザーには空白の通知が表示されます。
+  <img alt="テキストの色が黒の場合のダークモードでの空白の通知" src="/images/moengage_c7e271.png" style={{ width:"75%" }} />
+
+これを防ぐには、次のようにします。
+
+- 明るい背景と暗い背景の両方とコントラストのあるテキストの色を使用します。
+- ダークモードとライトモードの両方でキャンペーンのプレビューを確認します。
+
+#### ダークモードで色が反転する {#colors-are-inverted-in-dark-mode}
+
+スタイル設定されたプッシュ通知の一部の色が、ダークモードで反転します。これは、Android 10 を実行している一部の Oppo デバイスでのみ確認されており、MoEngage の範囲外である ColorOS のバグが原因です。
+
+#### パーソナライゼーションの失敗により通知が停止する {#personalization-failure-stops-the-notification}
+
+パーソナライゼーションのフォールバックを追加せずにテンプレートとバックアップ通知の両方をパーソナライズすると、どちらか一方でパーソナライゼーションが失敗した場合に、すべてのユーザーへの通知が停止します。テンプレートとバックアップは 1 つのペイロードの一部であるため、MoEngage には送信する代替メッセージがありません。必ずパーソナライゼーションのフォールバックを追加してください。詳細については、[パーソナライゼーションの一般的なエラーと FAQ](/ja/user-guide/campaigns-and-channels/getting-started/message-personalization/common-personalization-errors-and-faqs)を参照してください。
+
+### Android のプッシュ通知の画像が表示されない {#android-push-notification-image-not-displayed}
+
+- **画像のダウンロードの失敗**: これが最も一般的な原因です。次のことを確認してください。
+  - 画像の URL が有効で、公開されていること。公開されていない場合は、公開リンクに置き換えます。
+  - 画像ファイルが許可されたサイズ (約 25 KB) 以内であること。
+  - 画像がサポートされている形式を使用していること。
+  - デバイスのインターネット接続が安定していること。
+- **Push Amplification™ Plus (Huawei Push)**: HMS Push Kit を通じて送信される通知は、画像をサポートしていません。
+
+### リッチプッシュの画像にプレビューと比べて余分なスペースが表示される {#rich-push-images-show-extra-space-compared-to-the-preview}
+
+カルーセルを含むリッチプッシュ通知の画像に、MoEngage のテンプレートのプレビューには表示されない余分なスペースがデバイス上で表示されることがあります。
+
+- アプリレベルの `build.gradle` ファイルにリッチ通知の依存関係が追加されていることを確認します。セットアップの手順については、Android SDK のドキュメントの[プッシュテンプレート](/ja/developer-guide/android-sdk/push/optional/push-templates)を参照してください。
+- 統合が正しく、デバイスが Android 12 以降を実行している場合、これは想定どおりの動作です。通知のレイアウトとカスタマイズ可能な領域の詳細については、[Behavior changes: Apps targeting Android 12](https://developer.android.com/about/versions/12/behavior-changes-12) を参照してください。
+
+### 基本的なリッチプッシュのコンテンツではなく、テンプレートのバックアップコンテンツが表示される {#template-backup-content-shows-instead-of-the-basic-rich-push-content}
+
+基本的なリッチプッシュテンプレートにコンテンツを追加すると、代わりにテンプレートのバックアップコンテンツが表示されます。
+
+<img alt="リッチプッシュのコンテンツではなくテンプレートのバックアップコンテンツが表示されている通知" src="/images/moengage_9eea00.png" style={{ width:"44%" }} />
+
+<Info>
+これは、MoEngage のリッチ通知の依存関係がアプリレベルの `build.gradle` ファイルに追加されていない場合に発生します。
+</Info>
+
+表示されるコンテンツは、デバイスとその OS のバージョンによって異なります。正しいコンテンツが表示されるようにするには、次の手順を実行します。
+
+1. **Basic details** セクションと **Template Backup** セクションの両方にキャンペーンのコンテンツを追加します。
+   <img alt="プッシュキャンペーンエディターの Basic details セクションと Template Backup セクション" src="/images/moengage_6a30c5.png" />
+2. プレビュー画面では、基本的な詳細を変更すると、メッセージのタイトルと本文が更新されます。
+   <img alt="Basic details からタイトルとメッセージが更新されたプレビュー" src="/images/moengage_3e2ab5.png" />
+3. **Template Backup** セクションでバックアップのコンテンツをカスタマイズします。
+   <img alt="プッシュキャンペーンエディターの Template Backup セクション" src="/images/moengage_ad0ad1.png" />
+4. MoEngage のリッチ通知の依存関係を、アプリレベルの `build.gradle` ファイルに追加します。セットアップの手順については、Android SDK のドキュメントの[プッシュテンプレート](/ja/developer-guide/android-sdk/push/optional/push-templates)を参照してください。
+
+<img alt="リッチ通知の依存関係を追加した後に正しくレンダリングされたリッチプッシュ通知" src="/images/moengage_b5fc12.png" style={{ width:"53%" }} />
+
+## インプレッション {#impressions}
+
+### Android のインプレッションが減少している {#android-impressions-are-dropping}
+
+考えられる原因は次のとおりです。
+
+- 統合の問題により、アプリが *notification received* イベントを送信していない。
+- インプレッションが少ないキャンペーンが、異なるセグメンテーションの条件を使用している。
+- 送信された通知が少ない。
+- アプリまたは SDK のバージョンが変更された。
+- デバイスモデルの構成が変化した。
+- ユーザーが OS のレベルで通知をブロックした。
+- ネットワークの問題により、デバイスが FCM に接続できない。
+- 配信前に通知の TTL が期限切れになった。
+- FCM がアンインストールされたデバイスをまだ非アクティブとしてマークしていない。
+- 外部ファイアウォールが、セキュリティ設定のために受信パケットを拒否している。
+
+## ディープリンク {#deep-links}
+
+### Android でプッシュ通知のディープリンクが機能しない {#deep-links-in-push-notifications-not-working-on-android}
+
+MoEngage は、Android が提供するネイティブのディープリンク機能を使用します。問題がアプリの実装にあるかどうかを確認するには、次の手順を実行します。
+
+1. キャンペーンで使用しているものと同じディープリンクの URL を、WhatsApp、Slack、Web ブラウザーなどのサードパーティのアプリから開きます。アプリが開かない場合、問題はアプリのディープリンクの実装にあります。詳細については、Android のドキュメントを参照してください。
+   - [Create Deep Links to App Content](https://developer.android.com/training/app-links/deep-linking)
+   - [Handling Android App Links](https://developer.android.com/training/app-links)
+2. 一部のハイブリッドフレームワークでは、アプリはアプリ内でのみ機能し、外部から開いたときには機能しないルートでナビゲーションします。上記の Android のドキュメントに従って、ディープリンクを統合してください。
+3. ディープリンクがサードパーティのアプリからは機能するが、MoEngage のプッシュ通知からは機能しない場合:
+   - MoEngage SDK が通知を作成している場合、MoEngage のデータを URL に付加して解析を妨げる、古いディープリンクの URL 形式を使用している可能性があります。MoEngage の CSM またはサポートチームにお問い合わせください。
+   - MoEngage SDK が通知を作成していない場合は、アプリのコードでのディープリンクの処理を確認してください。
+
+### ディープリンクが Android から iOS にコピーされない {#deep-links-not-copied-from-android-to-ios}
+
+これは想定どおりの動作です。Android ではディープリンクの値が必須ですが、iOS ではオプションであり、多くのアプリはプラットフォームごとに異なるディープリンクを使用します。そのため、**Copy content** の **Copy from Android** は、ディープリンク以外のすべてをコピーします。
+
+<img alt="Android からコピーした後の、ディープリンクのない iOS のプッシュコンテンツ" src="/images/moengage_3c22ac.png" />
+
+<img alt="Copy content の下にある Copy from Android オプション" src="/images/moengage_561d88.png" />
+
+iOS のディープリンクを設定するか、**Copy from Android** を使用しないでください。コピーモードで iOS のディープリンクを設定しないと、次のステップに進もうとしたときに検証でエラーが表示されます。
+
+## トークンと購読 {#tokens-and-subscription}
+
+### Android でのプッシュトークンのドロップ {#push-token-drop-on-android}
+
+トークンのドロップとは、MoEngage がアプリのすべてのユーザーのプッシュトークンを保持していない状態のことです。たとえば、毎日 100 人の新規ユーザーがアプリをインストールしているのに、MoEngage がトークンを保持しているのが 60 人だけの場合、トークンのドロップは 40% です。トークンのないユーザーにはプッシュ通知を送信できません。
+
+一般的な原因は次のとおりです。
+
+- インターネット接続が不安定または接続がないため、Firebase SDK がトークンを生成しない。
+- デバイス上の Google Play 開発者サービスのバージョンが、アプリ内の Firebase のバージョンと互換性がない。
+- アプリが内部のチェックやフラグを使用してトークンを MoEngage SDK に渡すかどうかを判断しており、トークンの生成時にそのフラグがオフになっている。
+- 統合のエラーにより、トークンが MoEngage SDK に渡されない。
+
+修正する手順については、[トークンのドロップを修正する方法](/ja/developer-guide/android-sdk/troubleshooting-and-faqs/how-to-fix-installation-id-drop#how-to-fix-token-drop)を参照してください。
+
+### iOS でのプッシュトークンのドロップ {#push-token-drop-on-ios}
+
+iOS でのトークンのドロップの意味は、Android と同じです。一般的な原因は次のとおりです。
+
+- **トークンが MoEngage SDK に渡されていない**: プッシュ通知が正しく実装されていません。
+- **プッシュの許可が付与されていない**: アプリがプッシュ通知の許可を求めたときに、ユーザーが **Don't Allow** を選択しています。
+  <img alt="Don't Allow と Allow のオプションがある iOS の通知許可のプロンプト" src="/images/moengage_7c3975.png" style={{ width:"54%" }} />
+- **ネットワーク接続**: デバイスが低速なネットワーク上にあるか、接続されていません。これはまれな原因です。
+
+解決するには、次の手順を実行します。
+
+1. [プッシュ通知の実装](/ja/developer-guide/ios-sdk/push/basic/ios-push-integration-tutorial)の説明に従って、プッシュ通知が正しく実装されていることを確認します。アプリがリモート通知に登録し、デバイストークンを受け取り、それを MoEngage SDK に渡していることを確認してください。
+2. デバイスにテストキャンペーンを送信します。エラーで失敗する場合は、[一般的なプッシュエラーのトラブルシューティング](/ja/user-guide/campaigns-and-channels/mobile-push/troubleshooting-and-faqs-mobile-push/troubleshoot-common-push-errors)でエラーを調べます。
+3. テストキャンペーンが送信されたのにデバイスが受信しない場合は、デバイスの設定でアプリの通知がオフになっていないかを確認します。
+
+それでも原因が見つからない場合は、MoEngage サポートチームにお問い合わせください。
+
+### Unsubscribed to Push イベントがトリガーされない {#unsubscribed-to-push-event-not-triggered}
+
+Android 13 以降では、ユーザーが初めてアプリを開いたときに通知の許可ダイアログが表示されます。
+
+- **ユーザーが許可を付与した場合**: SDK が *Subscribed to Push* イベントをトリガーできるように、アプリはすぐに MoEngage SDK に伝える必要があります。
+- **ユーザーが許可を拒否した場合**: SDK は *Unsubscribed to Push* イベントをトリガーしません。Android 13 以降のデフォルトの許可状態は拒否であるため、記録する状態の変化がありません。
+
+<Info>
+Android 12 以前では、許可状態はデフォルトで付与されています。ユーザーは能動的に購読または購読解除を行わないため、関連するイベントは生成されません。
+</Info>

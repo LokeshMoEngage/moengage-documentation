@@ -1,0 +1,144 @@
+---
+title: "LinkedIn Ads Conversions"
+description: "MoEngage から LinkedIn Conversions API にコンバージョンイベントを送信し、LinkedIn 広告キャンペーンを測定、アトリビューション、最適化します。"
+keywords: ["LinkedIn Ads", "LinkedIn Conversions API", "CAPI", "conversion tracking", "server-to-server", "attribution", "MoEngage integration"]
+---
+
+import ConnectedSegmentsAddOn from '/ja/snippets/connected-segments-add-on.mdx';
+
+<ConnectedSegmentsAddOn />
+
+# はじめに {#introduction}
+
+LinkedIn Ads Conversions の統合は、サーバー間 (S2S) 接続を介して、MoEngage から [LinkedIn Conversions API](https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api) にコンバージョンイベントを送信します。イベントはブラウザーを経由しないため、Cookie の制限や広告ブロッカーによって止められることがなく、LinkedIn はクライアント側のトラッキングでは見逃されるコンバージョンを受信できます。
+
+MoEngage は、LinkedIn 向けに **Track LinkedIn Conversions** という 1 つのコネクターを提供しています。このコネクターは、Web サイト、アプリ、CRM、実店舗など、あらゆるソースからのコンバージョンを LinkedIn Campaign Manager のコンバージョンルールに送信します。
+
+## ユースケース {#use-cases}
+
+LinkedIn Ads Conversions を MoEngage と統合すると、次のユースケースに対応できます。
+
+- **完全なコンバージョンデータ**: ブラウザーのプライバシー設定や広告ブロッカーによって LinkedIn Insight Tag から隠されるコンバージョンを送信します。
+- **オフラインとリードのアトリビューション**: アプリ、CRM、店舗で発生したコンバージョンや、LinkedIn Lead Gen Form から発生したコンバージョンを、それらを促した広告にアトリビューションします。
+- **キャンペーンの最適化**: LinkedIn により多くのコンバージョンデータを提供することで、LinkedIn はコンバージョンの可能性が高いメンバーに広告を配信でき、顧客獲得単価 (CPA) を下げられます。
+
+<Info>
+  **前提条件**
+
+  コネクターをセットアップする前に、[LinkedIn Campaign Manager](https://www.linkedin.com/campaignmanager) で次のものが揃っていることを確認してください。
+
+  - **広告アカウントのロール**: 広告アカウントで次のいずれかのロールを持っていること: Account Billing Admin、Account Manager、Campaign Manager、Creative Manager。アプリを接続するときに、このユーザーで LinkedIn にサインインします。
+  - **コンバージョンルール**: トラッキングするコンバージョンのタイプごとのコンバージョンルール。
+  - **MoEngage の Connected Apps**: アカウントで Connected Apps が有効になっていない場合は、MoEngage の CSM にお問い合わせください。
+</Info>
+
+# LinkedIn Ads Conversions との統合 {#integration-with-linkedin-ads-conversions}
+
+## ステップ 1: LinkedIn でコンバージョントラッキングをセットアップする {#step-1-set-up-conversion-tracking-in-linkedin}
+
+LinkedIn は、MoEngage が送信する各イベントをコンバージョンルールに対して記録します。ルールを作成し、広告セットにリンクして、その ID をコピーします。
+
+### ステップ 1.1: コンバージョンルールを作成する {#step-1-1-create-a-conversion-rule}
+
+1. [LinkedIn Campaign Manager](https://www.linkedin.com/campaignmanager) にログインし、広告アカウントを開きます。
+2. 左側のナビゲーションメニューで、**Measure** \> **Conversion tracking** をクリックします。
+3. **Create conversion** をクリックして、コンバージョンルールを作成します。
+4. **Settings**、**Sources**、**Review** の各ステップを完了します。**Ad sets** で、測定する広告セットを選択します。
+
+   ![Create conversion ボタンと、データソースが Direct API のコンバージョンルールがある LinkedIn Campaign Manager の Conversion tracking ページ](/images/linkedin-conversions-conversion-tracking.png)
+
+ルールは、データソースが **Direct API** として **Conversion tracking** ページに表示されます。LinkedIn は、ルールにリンクされた広告セットにのみコンバージョンをアトリビューションするため、測定するすべての広告セットを選択してください。詳細については、LinkedIn ヘルプの [Get started with LinkedIn Conversion Tracking](https://www.linkedin.com/help/lms/answer/67513) を参照してください。
+
+### ステップ 1.2: コンバージョンルール ID を取得する {#step-1-2-retrieve-the-conversion-rule-id}
+
+1. **Conversion tracking** ページで、コンバージョンルールをクリックします。
+2. ブラウザーの URL で `/conversions/` の後にある番号をコピーします。
+
+   ![/conversions/ の後のコンバージョンルール ID が強調表示された、Edit Conversions API conversion ページのブラウザー URL](/images/linkedin-conversions-rule-id.png)
+
+たとえば、`https://www.linkedin.com/campaignmanager/accounts/<ad-account-id>/conversions/30526668` の場合、コンバージョンルール ID は `30526668` です。この ID は[ステップ 3](/ja/partner-guide/retargeting-and-audience-sync/ad-conversions/linkedin-ads-conversions#step-3-create-a-linkedin-ads-conversions-campaign) で入力します。
+
+## ステップ 2: App Marketplace で LinkedIn Ads Conversions を接続する {#step-2-connect-linkedin-ads-conversions-in-the-app-marketplace}
+
+App Marketplace で LinkedIn Ads Conversions を接続するには、次の手順を実行します。
+
+1. MoEngage UI の左側のナビゲーションメニューで、**App Marketplace** をクリックします。
+2. **App Marketplace** ページで、**LinkedIn Ads Conversions** を検索します。
+3. **LinkedIn Ads Conversions** タイルをクリックします。
+4. **LinkedIn Ads Conversions** ページで、**Integrate** タブをクリックします。
+5. **\+ Add integration** をクリックします。
+6. 次の詳細を入力します。
+
+   | フィールド | 必須 | 説明 |
+   | --- | --- | --- |
+   | Connection name | はい | 一意の内部名 (たとえば LinkedIn Conversions)。 |
+
+7. **Test** をクリックします。
+
+   ![Connection name ボックスと Test ボタンがある接続の詳細フォーム](/images/linkedin-conversions-connection.png)
+8. LinkedIn のサインインページで、広告アカウントへのアクセス権を持つユーザーでサインインし、**Allow** をクリックします。
+
+これで、MoEngage は LinkedIn にコンバージョンデータをアップロードし、広告アカウントを読み取れるようになりました。接続の変更がキャンペーンに反映されるまで最大 15 分かかります。
+
+## ステップ 3: LinkedIn Ads Conversions キャンペーンを作成する {#step-3-create-a-linkedin-ads-conversions-campaign}
+
+LinkedIn Ads Conversions キャンペーンを作成するには、次の手順を実行します。
+
+1. MoEngage UI の左側のナビゲーションメニューで、**+ Create New** をクリックし、**Campaign** をクリックします。
+2. **Active Apps** で、**See all** をクリックします。
+3. **Connected Apps** ダイアログボックスで **LinkedIn** を検索し、**LinkedIn Ads Conversions** タイルをクリックします。
+4. 必要な配信タイプ (**One Time**、**Periodic**、または **Event Triggered**) をクリックします。
+5. **Step 1** (Target Users) で、LinkedIn にコンバージョンを送信するユーザーを選択します。
+6. **Step 2** (Content) で、コネクター (**Track LinkedIn Conversions**) と作成した接続を選択します。
+
+   ![Connector リストで Track LinkedIn Conversions、Connections リストで接続が選択された Select connector セクション](/images/linkedin-conversions-connector.png)
+7. **Conversion Goals** と **Event Details** で、次のフィールドを入力します。
+
+   | フィールド | 必須 | 説明 |
+   | --- | --- | --- |
+   | Conversion Rule ID | はい | LinkedIn のコンバージョンルールの ID ([ステップ 1.2](/ja/partner-guide/retargeting-and-audience-sync/ad-conversions/linkedin-ads-conversions#step-1-2-retrieve-the-conversion-rule-id) で取得)。 |
+   | Event ID | いいえ | 重複排除に使用される、コンバージョンの一意の ID (たとえば `{{Event['order_id']}}`)。 |
+   | Conversion Value | いいえ | コンバージョンの金銭的価値 (たとえば `50.0`)。 |
+   | Currency | いいえ | コンバージョン値の ISO 4217 通貨コード。デフォルトは **USD** です。 |
+
+   ![Conversion Goals の下に Conversion Rule ID ボックス、Event Details の下に Event ID ボックスがある Content セクション](/images/linkedin-conversions-conversion-goals.png)
+8. **User Identifiers** で、LinkedIn がコンバージョンを LinkedIn メンバーと照合するために使用する識別子を入力します。
+
+   | フィールド | 必須 | 説明 |
+   | --- | --- | --- |
+   | Email | いいえ | ユーザーのメールアドレス。プレーンなメールアドレスをマッピングします。MoEngage は LinkedIn に送信する前にハッシュ化します。 |
+   | LinkedIn Click ID | いいえ | ユーザーが広告をクリックしたときに LinkedIn がランディングページの URL に追加するクリック ID (`li_fat_id`)。ここでマッピングするには、MoEngage にユーザー属性またはイベント属性として保存します。詳細については、[Enabling Click IDs](https://learn.microsoft.com/en-us/linkedin/marketing/conversions/enabling-first-party-cookies) を参照してください。 |
+   | IP Address | いいえ | ユーザーの IP アドレス。LinkedIn は IPv4 アドレスのみをサポートしています。 |
+   | Google Advertising ID | いいえ | ユーザーの Google Advertising ID (GAID)。 |
+   | External ID | いいえ | 社内の顧客 ID またはユーザー ID (たとえば `customer_12345`)。LinkedIn が External ID だけでコンバージョンを照合できるのは、Email や LinkedIn Click ID などの別の識別子とともにその ID を受信した後のみです。 |
+   | Lead ID | いいえ | ユーザーの LinkedIn Lead Gen Form の回答 ID (たとえば `urn:li:leadGenFormResponse:8f7356abcd9-8d5c-49ca-931b-513123abc9-4`)。 |
+
+   ![Conversion Value、Currency、および Email、LinkedIn Click ID、IP Address、Google Advertising ID のボックスがある User Identifiers セクション](/images/linkedin-conversions-user-identifiers.png)
+9. **Contact Attributes** で、照合精度を高めるユーザーの詳細を入力します。
+
+   | フィールド | 必須 | 説明 |
+   | --- | --- | --- |
+   | First Name | いいえ | ユーザーの名。デフォルトで **First Name (Standard)** にマッピングされます。 |
+   | Last Name | いいえ | ユーザーの姓。デフォルトで **Last Name (Standard)** にマッピングされます。 |
+   | Job Title | いいえ | ユーザーの役職。 |
+   | Company Name | いいえ | ユーザーの会社。 |
+   | Country Code | いいえ | ユーザーの 2 文字の国コード (たとえば `US`)。 |
+
+   ![External ID と Lead ID のボックス、および First Name、Last Name、Job Title のボックスがある Contact Attributes セクション](/images/linkedin-conversions-contact-attributes.png)
+10. これでキャンペーンをテストする準備ができました。**Test Campaign** で識別子を選択し、テストユーザーの値を入力して、**Test** をクリックします。
+
+    ![識別子リスト、値のボックス、Test ボタンがある Test Campaign セクション](/images/partner_47100009667860.png)
+
+    テストコンバージョンが LinkedIn に届けば、セットアップは完了です。
+11. **Next** をクリックし、**Step 3** (Schedule and Goals) でスケジュールを設定してから、キャンペーンを公開します。
+
+<Info>
+  **情報**
+
+  - **照合シグナル**: 各コンバージョンには、Email、LinkedIn Click ID、IP Address、Google Advertising ID、External ID、Lead ID、または First Name と Last Name の両方のうち、少なくとも 1 つを含める必要があります。LinkedIn はこれらを含まないコンバージョンを拒否し、照合されたコンバージョンのみをアトリビューションに使用するため、可能な限り多くの識別子をマッピングしてください。
+  - **コンバージョン時刻**: MoEngage は、キャンペーンの送信時刻をコンバージョン時刻として送信します。
+  - **コンバージョン期間**: LinkedIn は、過去 90 日以内に発生したコンバージョンのみを受け付けます。
+  - **アクティブなコンバージョンルール**: LinkedIn でコンバージョンルールをオンのままにしてください。LinkedIn は、オフになっているルールや削除されたルールに送信されたイベントを拒否します。
+  - **重複排除**: LinkedIn が Insight Tag と Conversions API から同じ Event ID を持つ同じコンバージョンを受信した場合、Insight Tag のイベントのみをカウントします。
+  - **コンバージョンタイプごとに 1 つのルール**: リードと購入など、複数のタイプのコンバージョンをトラッキングするには、タイプごとにコンバージョンルールを作成し、ルールごとに個別の MoEngage キャンペーンを作成します。
+</Info>

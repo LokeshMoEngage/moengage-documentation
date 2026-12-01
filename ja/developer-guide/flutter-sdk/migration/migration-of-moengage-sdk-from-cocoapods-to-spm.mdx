@@ -1,0 +1,133 @@
+---
+title: "MoEngage Flutter SDK を CocoaPods から Swift Package Manager に移行する"
+sidebarTitle: "CocoaPods から SPM への移行"
+description: "通知拡張機能、拡張機能インテグレーターツール、CI スクリプトを含め、既存の MoEngage Flutter アプリケーションの iOS 側を CocoaPods から Swift Package Manager (SPM) に移行します。"
+keywords: ["cocoapods to spm", "flutter cocoapods migration", "flutter swift package manager", "moengage_flutter spm", "MoEngage-iOS-SDK", "flutter build ios --config-only", "pod deintegrate", "moengage-extensions-integration", "MoEngageRichNotification", "FlutterGeneratedPluginSwiftPackage", "duplicate symbols", "apple-sdk", "cocoapods read-only"]
+---
+
+このガイドでは、既存の MoEngage Flutter アプリケーションの iOS 側を CocoaPods から Swift Package Manager (SPM) に移行する方法について説明します。SPM のサポートは `moengage_flutter` [10.3.0](/ja/release-notes/sdks/flutter) から開始されます。Flutter 3.44 以降、Flutter は SPM をデフォルトで有効にし、Flutter プラグインの SPM 統合を iOS プロジェクトに追加します。このガイドの手順では、MoEngage 固有のタスク、つまり `Podfile` で手動で宣言している MoEngage の Pod、プッシュ通知拡張機能のターゲット、および[拡張機能インテグレーターツール](/ja/developer-guide/flutter-sdk/push/basic/integrating-moengage-service-and-content-extension-in-ios/set-up-ios-notification-extensions-for-rich-push-and-impression-tracking#step-5-integrate-the-extension-integrator-tool)について説明します。Flutter 固有の移行手順については、Flutter のドキュメントの [Swift Package Manager for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers) を参照してください。
+
+Dart コード、SDK の初期化、およびダッシュボードの構成は変更されません。
+
+## 移行の範囲 {#migration-scope}
+
+<Note>
+  CocoaPods レジストリは 2026 年 12 月 2 日に読み取り専用になり、MoEngage はその日まで新しい SDK バージョンを CocoaPods に公開します。この日以降、新しい MoEngage SDK バージョンは Swift Package Manager でのみ提供されます。MoEngage は、2026 年 12 月 2 日より前に移行を計画することを推奨しています。
+
+  アプリケーション内の他のすべてのプラグインが SPM をサポートしてから移行してください。
+</Note>
+
+## 始める前に {#before-you-begin}
+
+- SPM がデフォルトである Flutter 3.44.0 以降を使用します。
+- `moengage_flutter` [10.3.0](/ja/release-notes/sdks/flutter) 以降を使用します。拡張機能インテグレーターツールには [10.6.0](/ja/release-notes/sdks/flutter) 以降が必要です。
+- `pubspec.yaml` 内の他のすべてのプラグインが SPM をサポートしていることを確認します。各プラグインのページを [pub.dev](https://pub.dev) で確認してください。
+- `ios/Podfile` を開き、`Podfile` で宣言されているすべての `MoEngage-iOS-SDK` の Pod を書き留めます。`moengage_flutter` プラグインは MoEngage iOS SDK を自動的に追加するため、`Podfile` 内の MoEngage の Pod は、通常はプッシュ通知拡張機能のために手動で追加されたものです。
+- MoEngage を使用している拡張機能ターゲットと、アプリケーションが拡張機能インテグレーターツールを使用しているかどうかを確認します。
+- `ios` ディレクトリを含め、プロジェクトをコミットまたはバックアップします。
+
+## ステップ 1: Flutter と MoEngage プラグインをアップグレードする {#step-1-upgrade-flutter-and-the-moengage-plugins}
+
+1. Flutter を 3.44.0 以降にアップグレードします。
+2. `moengage_flutter` と、使用している他の MoEngage プラグイン (Cards、Inbox、Geofence、Personalize) を、[Flutter SDK のリリースノート](/ja/release-notes/sdks/flutter)に記載されている最新バージョンにアップグレードします。
+3. `pubspec.yaml` の MoEngage プラグインのバージョンを更新し (たとえば `moengage_flutter: ^11.0.0`)、次のコマンドを実行します。
+
+   ```bash Bash
+   flutter pub get
+   ```
+
+## ステップ 2: 手動で宣言された MoEngage の Pod を削除する {#step-2-remove-manually-declared-moengage-pods}
+
+`ios/Podfile` で手動で宣言したすべての MoEngage の Pod を削除します。Flutter がプラグイン用に追加する Pod は変更不要です。
+
+```ruby Podfile
+target 'Runner' do
+  pod 'MoEngage-iOS-SDK/RichNotification'
+end
+```
+
+`pod 'MoEngage-iOS-SDK` で始まるすべての行を削除し、`post_install` ブロックから MoEngage の設定をすべて削除します。
+
+<Warning>
+  MoEngage SDK が CocoaPods と SPM の両方から追加されている場合、ビルドはシンボルの重複で失敗します。これを防ぐには、次のようにします。
+
+  - `ios/Podfile` からすべての MoEngage の Pod を削除します。MoEngage の Pod が 1 つでも残っていると、この失敗が発生します。
+  - このステップの後に `pod install` を実行しないでください。
+</Warning>
+
+## ステップ 3: プロジェクトを SPM に切り替える {#step-3-switch-the-project-to-spm}
+
+1. 次のコマンドを実行します。Flutter は、アプリをビルドせずに、`FlutterGeneratedPluginSwiftPackage` を含む SPM 統合を iOS プロジェクトに追加します。
+
+   ```bash Bash
+   flutter build ios --config-only
+   ```
+
+   アプリのビルドと実行は、[ステップ 4](#step-4-update-the-push-notification-extensions) を完了した後にのみ行ってください。ステップ 4 を完了する前は、MoEngage の Run Script や通知拡張機能でビルドが失敗することがあります。Flutter の構成で SPM がオフになっている場合は、`flutter config --enable-swift-package-manager` で SPM をオンにします。
+2. `ios` ディレクトリから次のコマンドを実行します。
+
+   ```bash Bash
+   pod deintegrate
+   ```
+
+3. `ios` ディレクトリから、`Podfile`、`Podfile.lock`、`Pods` フォルダー、および存在する場合は `.symlinks` フォルダーを削除します。
+4. `ios/Flutter/Debug.xcconfig` と `ios/Flutter/Release.xcconfig` で、`Pods/Target Support Files` を参照しているすべての `#include` 行を削除します。
+
+## ステップ 4: プッシュ通知拡張機能を更新する {#step-4-update-the-push-notification-extensions}
+
+Flutter の自動移行では、拡張機能ターゲットは更新されません。`MoEngageRichNotification` ライブラリがないと、MoEngage はリッチメディアをレンダリングできず、リッチプッシュテンプレートはプレーンテキストにフォールバックします。DEBUG ビルドでは、リッチプッシュのペイロードが届いたときに `MoEngageRichNotification` ライブラリがないと、SDK は致命的なエラーをスローします。
+
+**アプリケーションが拡張機能インテグレーターツールを使用している場合**は、アプリケーションターゲットの **Build Phases** にある CocoaPods の Run Script を次のスクリプトに置き換えます。このスクリプトは、Flutter コマンド (`flutter run`、`flutter build`) と、Xcode からのビルドおよびアーカイブで機能します。
+
+```bash Bash lines wrap
+TOOL="SourcePackages/artifacts/apple-sdk/moengage-extensions-integration/moengage-extensions-integration.artifactbundle/moengage-extensions-integration/bin/moengage-extensions-integration"
+case "$ACTION" in
+  install) XCODE_ROOT="$OBJROOT/../../../../.." ;;   # archive from Xcode
+  *)       XCODE_ROOT="$OBJROOT/../.." ;;            # build or run from Xcode
+esac
+# Flutter commands keep Swift packages in build/ios; Xcode keeps them in DerivedData.
+for ROOT in "$FLUTTER_APPLICATION_PATH/${FLUTTER_BUILD_DIR:-build}/ios" "$XCODE_ROOT"; do
+  if [ -x "$ROOT/$TOOL" ]; then
+    "$ROOT/$TOOL" $OPTIONS
+    exit $?
+  fi
+done
+echo "error: moengage-extensions-integration not found. Run 'flutter pub get' and build again." >&2
+exit 1
+```
+
+`$OPTIONS` は、現在の CocoaPods スクリプトのフラグ (たとえば `--enable-push-notification-templates`) に置き換えます。
+
+**Runner ターゲットに `MoEngageRichNotification` を追加します。**
+
+1. Xcode のプロジェクトナビゲーターで **Package Dependencies** を展開し、`apple-sdk` のバージョンを書き留めます。次に、**File > Add Package Dependencies** を選択し、`https://github.com/moengage/apple-sdk.git` を入力して、**Dependency Rule** を、書き留めたバージョンの **Exact Version** に設定します。`master` ブランチは使用しないでください。
+2. `MoEngageRichNotification` プロダクトを **Runner** ターゲットに追加します。独自の通知拡張機能のコードが `MoEngageRichNotification` をインポートしている場合は、その拡張機能ターゲットにもプロダクトを追加します。
+3. MoEngage Flutter プラグインをアップグレードするたびに、**Exact Version** を **Package Dependencies** に表示されている `apple-sdk` のバージョンに更新します。
+
+通知拡張機能のセットアップについては、[リッチプッシュとインプレッショントラッキングのための iOS 通知拡張機能をセットアップする](/ja/developer-guide/flutter-sdk/push/basic/integrating-moengage-service-and-content-extension-in-ios/set-up-ios-notification-extensions-for-rich-push-and-impression-tracking)を参照してください。
+
+## ステップ 5: ビルドスクリプトと CI を更新する {#step-5-update-build-scripts-and-ci}
+
+- CI とローカルのスクリプトから、すべての `pod install` と `pod repo update` のステップを削除します。`flutter pub get` と `flutter build ios` は残します。
+- ビルドでフレーバーを使用している場合は、各フレーバーのスキームに **Run Prepare Flutter Framework Script** の事前アクションがあることを確認します。
+
+## ステップ 6: 移行を確認する {#step-6-verify-the-migration}
+
+1. `flutter clean` と `flutter pub get` を実行します。
+2. Xcode で `ios/Runner.xcworkspace` を開きます。**Runner** ターゲットの **Frameworks, Libraries, and Embedded Content** に `FlutterGeneratedPluginSwiftPackage` があることを確認します。`ios/Podfile.lock` が存在する場合は、MoEngage のエントリがないことを確認します。
+3. アプリケーションをビルドして実行します。SDK の初期化ログに、アップグレード後の MoEngage SDK のバージョンが表示されることを確認します。
+4. **Product > Archive** を選択し、アーカイブが成功することを確認します。アーカイブビルドでは、リリースビルドで拡張機能ターゲットとインテグレータースクリプトがテストされます。
+5. テストプッシュ通知を送信します。デバイスが通知を受信すること、SDK が通知のインプレッションをトラッキングすること、リッチコンテンツがレンダリングされることを確認します。アプリケーションで [Cards](/ja/developer-guide/flutter-sdk/cards/self-handled-cards)、Inbox、Geofence、または [Personalize](/ja/developer-guide/flutter-sdk/personalize/overview) モジュールを使用している場合は、各モジュールも確認します。
+
+## トラブルシューティング {#troubleshooting}
+
+| 問題 | 原因と修正方法 |
+| :-- | :-- |
+| シンボルの重複、または「Multiple commands produce」 | MoEngage が CocoaPods と SPM の両方から追加されています。[ステップ 2](#step-2-remove-manually-declared-moengage-pods) の説明に従って、`ios/Podfile` に残っている MoEngage の Pod を削除します。 |
+| `apple-sdk` のバージョン競合でパッケージの解決が失敗する | ステップ 4 で追加した `apple-sdk` パッケージのバージョンが、MoEngage プラグインが使用しているバージョンと異なります。`apple-sdk` パッケージの **Exact Version** を **Package Dependencies** に表示されているバージョンに設定し、プラグインをアップグレードするたびにバージョンを更新します。[ステップ 4](#step-4-update-the-push-notification-extensions) を参照してください。 |
+| アーカイブが「moengage-extensions-integration: No such file or directory」で失敗する | Run Script が、CocoaPods のパスまたは固定の SPM パスをまだ使用しています。[ステップ 4](#step-4-update-the-push-notification-extensions) のスクリプトを使用します。 |
+| リッチメディアやテンプレートがレンダリングされない、DEBUG ビルドでリッチプッシュ時にアプリがクラッシュする、またはデバイスログに「Library not loaded: MoEngageRichNotification」と表示される | Runner ターゲットに `MoEngageRichNotification` プロダクトがありません。[ステップ 4](#step-4-update-the-push-notification-extensions) の説明に従って、Runner ターゲットに追加します。 |
+| ビルドが引き続き CocoaPods を使用する | プラグインが SPM をサポートしていないか、SPM がオフになっています。`flutter config --enable-swift-package-manager` を実行し、各プラグインの SPM サポートを確認します。 |
+| `Pods-*.xcconfig` ファイルへの参照でビルドが失敗する | `Debug.xcconfig` または `Release.xcconfig` に CocoaPods のファイルがまだインクルードされています。[ステップ 3](#step-3-switch-the-project-to-spm) の説明に従って、`#include` 行を削除します。 |
+| シミュレーターでのリンカーエラーまたは「framework not found」 | `Podfile` の `post_install` ブロックで設定した `EXCLUDED_ARCHS` または `ONLY_ACTIVE_ARCH` の値が適用されなくなっています。Xcode で、アプリと拡張機能のターゲットにこれらの値を設定します。[アーキテクチャ互換性のためのプロジェクトの構成](/ja/developer-guide/ios-sdk/sdk-integration/basic/Configuring-Project-for-Architecture-Compatibility)を参照してください。 |
+| アップグレード後もアプリが古い SDK バージョンでビルドされる | Xcode で **Product > Clean Build Folder** を選択してから、**File > Packages > Reset Package Caches** を選択します。`flutter pub get` を実行して再ビルドします。 |

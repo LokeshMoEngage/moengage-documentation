@@ -1,0 +1,131 @@
+---
+title: "Firebase Installation ID: Android プッシュで変わること"
+sidebarTitle: "Firebase Installation ID への移行"
+description: "Google が FCM 登録トークンを Firebase Installation ID に置き換える理由、この変更が Android プッシュに与える影響、および必要な対応について説明します。"
+keywords: ["Firebase Installation ID", "FID", "FCM registration token deprecated", "Android push token deprecation", "firebase-messaging 25.1.0", "Android BOM 4.4.0", "Installation ID drop"]
+---
+
+Google は Android プッシュ通知の FCM 登録トークンを非推奨とし、Firebase Installation ID への移行を進めています。現時点では Android プッシュ通知は引き続き機能します。Google がトークンのサポートを終了した後も機能させ続けるには、MoEngage Android BOM 4.4.0 以上にアップグレードし、[Firebase Installation ID への移行](#steps-to-migrate)を完了してください。
+
+## 変更内容 {#what-is-changing}
+
+Firebase Cloud Messaging (FCM) を通じてプッシュ通知を受信するすべての Android デバイスには、FCM に通知の配信先を伝える識別子があります。FCM は、この識別子として **FCM 登録トークン**を使用しています。
+
+Google は、登録トークンを **Firebase Installation ID (FID)** に置き換えます。Firebase は、デバイス上のアプリの各インストールに Firebase Installation ID を割り当てます。Firebase の各サービスは同じ Firebase Installation ID を共有します。
+
+| | FCM 登録トークン (旧) | Firebase Installation ID (新) |
+| :--- | :--- | :--- |
+| ステータス | Google により非推奨 | Google が推奨 |
+| 一般的な長さ | 約 140 文字 | 22 文字 |
+| アプリでの取得方法 | `getToken()` と `onNewToken()` | `register()` と `onRegistered()` |
+
+この変更は、FCM を通じて送信される Android プッシュ通知にのみ適用されます。iOS プッシュ (APNs)、Huawei プッシュ (HMS Push Kit)、Web プッシュには影響しません。
+
+## 変更の理由 {#reason-for-the-change}
+
+この変更は Google によるものです。`firebase-messaging` 25.1.0 (2026 年 6 月) で、Google は次のものを非推奨にしました。
+
+- アプリが登録トークンの取得と更新に使用する Android API: `getToken`、`deleteToken`、`onNewToken`。
+- サーバーが通知の送信に使用する `token` フィールド。代わりに新しい `fid` フィールドが使用されます。
+
+移行期間中、FCM は登録トークンと Firebase Installation ID の両方を受け付けます。Google は登録トークンのサポート終了日を発表していません。この種のプラットフォームの非推奨化はほとんど予告なく実施されることがあるため、MoEngage は期限を待たずに今すぐ移行することを推奨しています。
+
+詳細については、次を参照してください。
+
+- [Firebase Android release notes for Cloud Messaging 25.1.0](https://firebase.google.com/support/release-notes/android#messaging_v25-1-0)
+- [Access the Firebase Installation ID](https://firebase.google.com/docs/cloud-messaging/android/get-started#access-firebase-installation-id)
+- [Manage FCM registrations](https://firebase.google.com/docs/cloud-messaging/manage-tokens)
+
+## 影響 {#impact}
+
+<Tabs>
+  <Tab title="エンドユーザー">
+    - **現時点:** 登録トークンと Firebase Installation ID のどちらで登録されたデバイスも、引き続きプッシュ通知を受信します。
+    - **Google がトークンのサポートを終了した後:** 登録トークンで登録されたままの Android デバイスは、アプリが Firebase Installation ID で登録し直すまでプッシュ通知を受信しなくなります。
+  </Tab>
+  <Tab title="マーケティングチーム">
+    - **キャンペーン:** Android プッシュキャンペーンの作成、ターゲティング、送信は現在と同じです。
+    - **到達可能性と分析:** MoEngage は、[到達可能なユーザー](/ja/user-guide/campaigns-and-channels/mobile-push/notification-features-and-behavior/android-push-permission-and-reachability)、配信数、インプレッション数、クリック数を現在と同じようにレポートします。
+    - **[アンインストールトラッキング](/ja/user-guide/settings/analytics/uninstall-tracking):** MoEngage は、Firebase Installation ID のデバイスのアンインストールを、登録トークンのデバイスと同じ方法で検出します。
+    - **テストキャンペーン:** 既存のプッシュトークンのオプションに加えて **Firebase Installation ID** オプションを使用できるため、Firebase Installation ID でデバイスに[テストキャンペーン](/ja/user-guide/campaigns-and-channels/mobile-push/create/create-push-campaigns#step-2-define-content)を送信できます。
+  </Tab>
+  <Tab title="開発者">
+    開発者が行う必要のある作業は、アプリでどのコンポーネントがデバイスをプッシュに登録するかによって異なります。
+
+    | セットアップ | 該当する内容 |
+    | :--- | :--- |
+    | MoEngage SDK がデバイスをプッシュに登録します。アプリは MoEngage のメッセージングサービスを使用しており、トークン登録をオプトアウトしていません。 | MoEngage Android BOM 4.4.0 以上にアップグレードする場合、そのバージョンでは Firebase Installation ID でのみデバイスが登録されるため、[移行](/ja/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id#case-1-the-moengage-sdk-registers-the-token)は必須です。 |
+    | アプリがデバイスをプッシュに登録し、識別子を MoEngage SDK に渡します。 | [移行](/ja/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id#case-2-your-application-registers-the-token)を推奨します。アプリは新しい SDK でも引き続き機能しますが、MoEngage のトークン API は非推奨であり、Google がトークンのサポートを終了すると機能しなくなります。 |
+    | API やインポートなどを通じて、サーバーから MoEngage にデバイス識別子を送信しています。 | インポートするデバイスごとに、識別子のタイプ (Firebase Installation ID または登録トークン) を宣言します。詳細については、[Track Device API](/ja/api/device/track-device) を参照してください。 |
+
+    移行手順については、[移行手順](#steps-to-migrate)を参照してください。
+  </Tab>
+</Tabs>
+
+## MoEngage の Firebase Installation ID のサポート {#moengage-support-for-firebase-installation-ids}
+
+MoEngage は登録トークンと Firebase Installation ID の両方をサポートしており、各通知をデバイスに合った形式で FCM に送信します。移行していないデバイスも、Google が登録トークンをサポートしている間は引き続き通知を受信します。
+
+次のバージョンでは、Firebase Installation ID でデバイスが登録されます。
+
+| SDK または統合 | バージョン |
+| :--- | :--- |
+| Android SDK | BOM [4.4.0](/ja/release-notes/sdks/android#23rd-september-2026) (Android SDK 15.03.00) |
+| React Native SDK | Core [13.0.0](/ja/release-notes/sdks/react-native#1st-october-2026) |
+| Expo プラグイン | [2.0.0](/ja/release-notes/sdks/expo-react-native#1st-october-2026) |
+| Segment Android プラグイン | [4.3.0](/ja/release-notes/sdks/segment#23rd-september-2026) |
+| mParticle Android Kit | [3.3.0](/ja/release-notes/sdks/mparticle#23rd-september-2026) |
+| Flutter SDK | Core [11.1.0](/ja/release-notes/sdks/flutter#17th-november-2026) |
+| Cordova SDK | Core [11.0.0](/ja/release-notes/sdks/cordova#18th-november-2026) |
+| Capacitor SDK | Core [8.0.0](/ja/release-notes/sdks/capacitor#18th-november-2026) |
+| Unity SDK | 未提供 |
+
+## 移行手順 {#steps-to-migrate}
+
+<Steps>
+  <Step title="Firebase Messaging ライブラリを更新する">
+    `com.google.firebase:firebase-messaging` 25.1.2 以上を使用します。
+  </Step>
+  <Step title="MoEngage SDK をアップグレードする">
+    MoEngage Android BOM 4.4.0 以上を使用します。クロスプラットフォーム SDK またはパートナー統合の場合は、[MoEngage の Firebase Installation ID のサポート](#moengage-support-for-firebase-installation-ids)に記載されているバージョンを使用します。
+  </Step>
+  <Step title="統合に合わせて移行を完了する">
+    お使いの SDK の移行ガイドで、統合に該当するケースに従います。
+    - [Android](/ja/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id)
+    - [Flutter](/ja/developer-guide/flutter-sdk/migration/migrating-to-firebase-installation-id)
+    - [Cordova](/ja/developer-guide/cordova-sdk/migration/migrating-to-firebase-installation-id)
+    - [Capacitor](/ja/developer-guide/capacitor-sdk/migration/migrating-to-firebase-installation-id)
+  </Step>
+  <Step title="更新したアプリをリリースする">
+    各デバイスは、ユーザーが更新をインストールしてアプリを開いたときに Firebase Installation ID に移行します。
+  </Step>
+  <Step title="リリースを確認する">
+    更新したアプリの新しい Android インストールが、プッシュで到達可能なオーディエンスに表示されることを確認します。Installation ID のドロップを解決するには、[Installation ID のドロップを修正するには?](/ja/developer-guide/android-sdk/troubleshooting-and-faqs/how-to-fix-installation-id-drop) を参照してください。
+  </Step>
+</Steps>
+
+## 移行しない場合の影響 {#consequences-of-not-migrating}
+
+- **現時点:** FCM が登録トークンをサポートしている間、デバイスは引き続きプッシュ通知を受信します。
+- **Google がトークンのサポートを終了した後:** 登録トークンのままの Android デバイスは、プッシュ通知を受信しなくなります。ユーザーはアプリを更新して初めて Firebase Installation ID に移行するため、移行が遅れると、それらのユーザーが更新するまでオーディエンスの一部に到達できなくなります。
+- **MoEngage SDK がプッシュに登録している状態で BOM 4.4.0 にアップグレードした場合:** [ケース 1](/ja/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id#case-1-the-moengage-sdk-registers-the-token) を完了せずにアップグレードすると、MoEngage SDK は新しいインストールをプッシュに登録できません。MoEngage はこれらのデバイスをプッシュで到達可能なオーディエンスから除外し、Installation ID のドロップとしてレポートします。修正方法については、[Installation ID のドロップを修正するには?](/ja/developer-guide/android-sdk/troubleshooting-and-faqs/how-to-fix-installation-id-drop) を参照してください。
+
+## FAQ {#faqs}
+
+<AccordionGroup>
+  <Accordion title="FCM 登録トークンのサポートはいつ終了しますか?">
+    Google は日付を発表していません。Google が日付を公表した場合は、MoEngage からお知らせします。変更が有効になったときにアプリの準備ができているように、今すぐ移行することを推奨します。
+  </Accordion>
+  <Accordion title="既存のユーザーは今すぐ通知を受信しなくなりますか?">
+    Google が登録トークンをサポートしている間、既存のデバイスは引き続き通知を受信します。各デバイスは、ユーザーが移行済みのバージョンのアプリに更新したときに Firebase Installation ID に移行します。
+  </Accordion>
+  <Accordion title="キャンペーンで何か変更する必要がありますか?">
+    キャンペーンの作成、ターゲティング、レポートは変わりません。
+  </Accordion>
+  <Accordion title="この変更は iOS プッシュや Web プッシュに影響しますか?">
+    この変更は、Firebase Cloud Messaging を通じて送信される Android プッシュ通知にのみ適用されます。
+  </Accordion>
+  <Accordion title="質問がある場合はどこに問い合わせればよいですか?">
+    MoEngage のカスタマーサクセスマネージャーに連絡するか、[サポートチケットを作成](/ja/user-guide/contact-support/raise-a-support-ticket-through-moengage-dashboard)してください。
+  </Accordion>
+</AccordionGroup>

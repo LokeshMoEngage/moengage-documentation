@@ -1,0 +1,25 @@
+---
+title: "アプリ内メッセージのトラブルシューティング"
+description: "無効なスクリプト URL が原因で HTML アプリ内メッセージが読み込まれないなど、アプリ内メッセージの表示に関する問題を診断します。"
+keywords: ["HTML in-app not displaying", "script tag URL", "FileNotFound exception in-app", "in-app message not showing"]
+---
+
+このページを使用して、アプリ内メッセージの問題を診断します。キャンペーンがユーザーに表示されなかった理由については、[ユーザーの適格性とデバイス設定](/ja/user-guide/campaigns-and-channels/in-app-message/analyze/campaign-delivery-mechanism-for-in-app-messages#user-eligibility-and-device-configuration)を参照してください。
+
+## 無効なスクリプト URL が原因で HTML アプリ内メッセージが読み込まれない {#html-in-app-fails-to-load-because-of-an-invalid-script-url}
+
+HTML に無効な JavaScript ファイル URL を持つスクリプトタグが含まれている場合、HTML アプリ内メッセージがデバイスに表示されないことがあります。例:
+
+```html Script Tag
+<script src="https://example.com/scripts/app.js"></script>
+```
+
+このようなスクリプトタグは、検証やその他の機能のために JavaScript を埋め込みます。URL が有効なファイルを指していない場合、アプリはメッセージのレンダリング時に `FileNotFound` 例外をスローし、HTML アプリ内メッセージは読み込まれません。
+
+```text FileNotFound Exception
+java.io.FileNotFoundException: https://example.com/scripts/app.js
+    at com.android.okhttp.internal.huc.HttpURLConnectionImpl.getInputStream(HttpURLConnectionImpl.java:255)
+    at com.moengage.inapp.internal.repository.InAppFileManager.downloadAndSaveFile(InAppFileManager.kt:158)
+```
+
+これを修正するには、スクリプトタグで有効な JavaScript ファイル URL を使用します。その後、次回アプリを開いたときに HTML アプリ内メッセージが表示されます。

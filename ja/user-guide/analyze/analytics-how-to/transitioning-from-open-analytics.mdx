@@ -1,0 +1,199 @@
+---
+title: "Open Analytics からの移行"
+description: "Open Analytics からの移行を計画します。クエリの保存、レポートのダウンロード、MoEngage Analytics へのレポートの移行、データエクスポートのセットアップを行います。"
+keywords: ["Open Analytics deprecation", "Redash", "export query", "download CSV", "query API key", "redash-toolbelt", "backup queries", "data exports"]
+---
+
+Open Analytics から独自のツールまたは MoEngage Analytics に移行する場合は、次の手順を計画してください。
+
+1. **クエリを保存してエクスポートする。** 保持する各クエリの SQL をコピーまたはエクスポートします。詳細については、[クエリを保存する](#save-your-queries)を参照してください。
+2. **レポートをダウンロードする。** 必要なクエリの結果をダウンロードします。詳細については、[クエリ結果をダウンロードする](#download-query-results)を参照してください。
+3. **レポートを MoEngage Analytics に移行する。** MoEngage Analytics でサポートされているレポートを[カスタムダッシュボード](/ja/user-guide/analyze/dashboards/custom-dashboards)で再構築します。
+4. **データエクスポートをセットアップする。** まだ使用していない場合は、[MoEngage Data Exports](/ja/user-guide/data/exports/events/overview-events-exports) をセットアップして、MoEngage のデータを独自のウェアハウスやデータツールに送信します。これを使用して、これらのワークロードを定期的に実行します。
+
+<Note>
+  過去のイベントをエクスポートするには、サポートチケットを作成してください。このエクスポートには料金が発生する場合があり、管理者の承認が必要です。イベントの数と日付範囲によっては、数週間かかることがあります。
+</Note>
+
+Open Analytics は Redash 上に構築されているため、このガイドの画面は Redash の画面です。Open Analytics からは、次の 2 種類のコンテンツをエクスポートできます。
+
+- **クエリ:** バックアップ、コードレビュー、バージョン管理、移行のための SQL テキスト。
+- **クエリ結果:** レポート、スプレッドシート、その他のツールのための、クエリが返すデータ (CSV、TSV、Excel、または JSON)。
+
+## エクスポート方法を選択する {#choose-an-export-method}
+
+| 目的 | 方法 | 認証 | スキルレベル |
+| --- | --- | --- | --- |
+| 1 つのクエリの SQL を保存する | [エディターからコピーする](#copy-the-sql-from-the-editor) | Open Analytics のログイン | 誰でも |
+| すべてのクエリの SQL を保存する | [redash-toolbelt でエクスポートする](#export-all-queries-with-redash-toolbelt) | ユーザー API キー | 技術者 |
+| 1 つのクエリの結果を一度だけダウンロードする | [コンソールからダウンロードする](#download-results-from-the-console) | Open Analytics のログイン | 誰でも |
+| スクリプトで最新の結果を読み取る | [Results API](#get-results-from-the-api) | クエリ API キー | 簡単な技術知識 |
+
+## 始める前に {#before-you-start}
+
+API とコマンドラインの方法では、クエリ ID、API キー、またはその両方が必要です。
+
+- **クエリ ID:** クエリを開き、ブラウザーの URL の末尾にある番号をコピーします。たとえば、`https://<OPEN_ANALYTICS_URL>/queries/4821` の場合、クエリ ID は `4821` です。
+- **API キー:** タスクに合ったキーの種類を使用します。
+
+| キーの種類 | 確認場所 | アクセス範囲 | 用途 |
+| --- | --- | --- | --- |
+| クエリ API キー | クエリページで、**Edit Source** の横にある横三点リーダー (**...**) をクリックし、**Show API Key** をクリックします。 | そのクエリの結果のみ。 | 結果の URL の共有や、結果を読み取るだけのスクリプト。 |
+| ユーザー API キー | **Profile** > **API Key** に移動します。 | ユーザーアカウントがアクセスできるすべてのもの。 | クエリの SQL の取得と、すべてのクエリのエクスポート。 |
+
+## クエリを保存する {#save-your-queries}
+
+1 つのクエリの SQL をエディターからコピーするか、アクセスできるすべてのクエリを `.sql` ファイルとしてエクスポートできます。少数のクエリであればコピーで対応できます。それ以上の場合は、一括エクスポートのほうが速く、各クエリの名前が SQL とともに保持されます。
+
+### エディターから SQL をコピーする {#copy-the-sql-from-the-editor}
+
+<Steps>
+  <Step title="クエリを開く">
+    上部のナビゲーションで **Queries** をクリックし、リストまたは **Favorite Queries** からクエリを選択します。
+  </Step>
+  <Step title="SQL を表示する">
+    **Edit Source** をクリックします。結果の上に SQL エディターが開きます。
+  </Step>
+  <Step title="SQL をコピーする">
+    エディター内をクリックし、`Cmd+A` (macOS) または `Ctrl+A` (Windows) を押してクエリ全体を選択してコピーします。テキストファイルまたはコードリポジトリに貼り付けます。
+  </Step>
+</Steps>
+
+<Frame>
+  ![Queries メニューからクエリを開き、Edit Source をクリックして、エディターで SQL を選択します。](/images/analyze/open-analytics/copy-query-sql.gif)
+</Frame>
+
+代わりにスクリプトで SQL を取得するには、ユーザー API キーを使用して `GET` リクエストを送信します。レスポンスはクエリを記述する JSON オブジェクトで、SQL はその `query` フィールドに含まれています。
+
+```bash Get One Query
+curl -H "Authorization: Key <USER_API_KEY>" \
+  "https://<OPEN_ANALYTICS_URL>/api/queries/<QUERY_ID>"
+```
+
+SQL のみをファイルに保存するには、[jq](https://jqlang.github.io/jq/) でレスポンスをフィルタリングします。
+
+```bash Save One Query as SQL
+curl -s -H "Authorization: Key <USER_API_KEY>" \
+  "https://<OPEN_ANALYTICS_URL>/api/queries/<QUERY_ID>" \
+  | jq -r '.query' > query_<QUERY_ID>.sql
+```
+
+### redash-toolbelt ですべてのクエリをエクスポートする {#export-all-queries-with-redash-toolbelt}
+
+公式の [redash-toolbelt](https://github.com/getredash/redash-toolbelt) Python パッケージの `export-queries` コマンドは、アクセスできる各クエリを、現在のフォルダーに `query_<QUERY_ID>.sql` ファイルとして保存します。各ファイルの先頭には、クエリ名、データソース、作成者、最終更新日時を記載したコメントが入ります。
+
+<Steps>
+  <Step title="redash-toolbelt をインストールする">
+    ```bash Install
+    pip install redash-toolbelt
+    ```
+  </Step>
+  <Step title="ユーザー API キーを設定する">
+    ```bash Set the API Key
+    export REDASH_API_KEY="<USER_API_KEY>"
+    ```
+
+    この手順を省略すると、コマンドの実行時にキーの入力を求められます。
+  </Step>
+  <Step title="エクスポートを実行する">
+    ```bash Export All Queries
+    export-queries "https://<OPEN_ANALYTICS_URL>"
+    ```
+  </Step>
+</Steps>
+
+## クエリ結果をダウンロードする {#download-query-results}
+
+クエリの結果は、コンソールからファイルとしてダウンロードするか、クエリ API キーを使用して URL から読み取ることができます。1 回限りのファイルにはコンソールを使用します。スクリプトで最新の結果が必要な場合は API を使用します。
+
+### コンソールから結果をダウンロードする {#download-results-from-the-console}
+
+<Steps>
+  <Step title="クエリを実行する">
+    クエリを開き、**Execute** をクリックして結果を最新の状態にします。
+  </Step>
+  <Step title="結果メニューを開く">
+    結果テーブルの下で、**Edit Visualization** の横にある縦三点リーダー (**⋮**) をクリックします。
+  </Step>
+  <Step title="ファイルをダウンロードする">
+    **Download as CSV File**、**Download as TSV File**、または **Download as Excel File** をクリックします。
+  </Step>
+</Steps>
+
+<Frame>
+  ![クエリ結果の下にある、CSV、TSV、Excel としてダウンロードするオプションがある結果メニュー。](/images/analyze/open-analytics/redash-download-dataset.png)
+</Frame>
+
+ダッシュボードからダウンロードするには、ウィジェットのメニューを開いてダウンロードオプションを選択します。そのウィジェットの背後にあるクエリと同じファイルが取得されます。
+
+<Tip>
+  ダウンロードには、画面上の行だけでなく、キャッシュされた結果全体が含まれます。クエリが数百万行を返す場合は、ダウンロードする前にデータを集計するか、`LIMIT` を追加してください。非常に大きなダウンロードはタイムアウトすることがあります。
+</Tip>
+
+### API から結果を取得する {#get-results-from-the-api}
+
+保存された各クエリには、独自のクエリ API キーがあります。このキーを使用すると、スクリプトはログインせずに HTTPS 経由でクエリの結果を読み取ることができます。
+
+<Steps>
+  <Step title="クエリ API キーをコピーする">
+    クエリを開き、**Edit Source** の横にある横三点リーダー (**...**) をクリックして、**Show API Key** をクリックします。ダイアログに、キーと、CSV および JSON の結果の URL の例が表示されます。
+  </Step>
+  <Step title="結果の URL を作成する">
+    URL にクエリ ID とキーを追加します。CSV の代わりに JSON または Excel を取得するには、`.csv` を `.json` または `.xlsx` に変更します。
+
+    ```text Results URL
+    https://<OPEN_ANALYTICS_URL>/api/queries/<QUERY_ID>/results.csv?api_key=<QUERY_API_KEY>
+    ```
+  </Step>
+</Steps>
+
+<Frame>
+  ![Show API Key が選択されたクエリメニューと、API キーと結果の URL が表示されたダイアログ。](/images/analyze/open-analytics/redash-show-api-key.png)
+</Frame>
+
+<Warning>
+  この URL を知っていれば、誰でもログインせずに結果をダウンロードできます。URL はパスワードと同様に扱い、コードリポジトリにコミットしないでください。
+</Warning>
+
+結果の URL は次のように動作します。
+
+- **最新の結果を返します。** パスに結果 ID を追加すると (たとえば `/results/<RESULT_ID>.csv`)、URL はその 1 つの結果に固定され、更新されません。
+- **キャッシュされた結果のみを返します。** URL はクエリを実行しません。クエリが一度も実行されていない場合は、`No cached result found` エラーが返されます。先にクエリを実行するか、更新スケジュールを設定してください。
+- **パラメーターを持つクエリでは機能しません。** `{{limit}}` などのパラメーターを使用するクエリでは、`No cached result found` エラーが返されます。これらの結果を取得するには、ユーザー API キーを使用して `/api/queries/<QUERY_ID>/results` に `POST` リクエストを送信します。詳細については、[Redash API リファレンス](https://redash.io/help/user-guide/integrations-and-api/api)を参照してください。
+- **非常に大きな結果では失敗することがあります。** 約 200 MB 以上の結果は、`502 Bad Gateway` エラーで失敗することがあります。データをフィルタリングまたは集計するか、クエリをより小さな日付範囲に分割してください。
+
+URL は、HTTPS 経由でファイルを読み取る任意のツールから呼び出すことができます。
+
+<CodeGroup>
+
+```bash cURL
+curl -L "https://<OPEN_ANALYTICS_URL>/api/queries/<QUERY_ID>/results.csv?api_key=<QUERY_API_KEY>" \
+  -o results.csv
+```
+
+```python Python
+import pandas as pd
+
+url = "https://<OPEN_ANALYTICS_URL>/api/queries/<QUERY_ID>/results.csv?api_key=<QUERY_API_KEY>"
+df = pd.read_csv(url)
+print(df.head())
+```
+
+</CodeGroup>
+
+## セキュリティのベストプラクティス {#security-practices}
+
+- **最小限の範囲のキーを使用する。** 結果の共有や自動化にはクエリ API キーを使用します。ユーザー API キーは、自分が管理するスクリプトでのみ使用します。
+- **キーをコードに含めない。** API キーは環境変数またはシークレットマネージャーに保存します。キーや結果の URL をソースコードや Git に含めないでください。
+- **顧客データを保護する。** エクスポートしたファイルには個人を特定できる情報 (PII) が含まれている場合があります。ファイルを共有する前に、誰がファイルを開けるかを確認してください。
+- **スケジュールに従ってバックアップする。** `export-queries` をスケジュールに従って実行し、プライベートな Git リポジトリに保存します。これによりバージョン履歴が残り、誰かがクエリを変更または削除した場合に復元できます。
+
+## トラブルシューティング {#troubleshooting}
+
+| 問題 | 原因 | 修正方法 |
+| --- | --- | --- |
+| `No cached result found` | クエリが一度も実行されていないか、パラメーターを使用しています。 | クエリを実行するか、更新スケジュールを設定します。パラメーターを持つクエリの場合は、ユーザー API キーを使用して `/api/queries/<QUERY_ID>/results` に `POST` リクエストを送信します。 |
+| `401 Unauthorized` または `403 Forbidden` | キーの種類が間違っているか、送信方法が間違っています。 | `/api/queries` エンドポイントでは、`Authorization: Key <USER_API_KEY>` ヘッダーでユーザー API キーを使用します。クエリ API キーは結果の URL でのみ機能します。 |
+| 一部のクエリしかエクスポートされない | ユーザー API キーでは、アクセスできるクエリのみがエクスポートされます。 | 残りのクエリは、それらにアクセスできるユーザーのユーザー API キーでエクスポートします。 |
+| 結果が古い | URL に結果 ID が含まれているか、クエリが最近実行されていません。 | パスが `/results.csv` で終わるように結果 ID を削除し、更新スケジュールを設定します。 |
+| `502 Bad Gateway` | 結果が大きすぎます。 | データをフィルタリングまたは集計するか、クエリをより小さな日付範囲に分割します。 |

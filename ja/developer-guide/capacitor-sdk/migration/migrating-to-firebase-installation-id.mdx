@@ -1,0 +1,116 @@
+---
+title: "Firebase Installation ID への移行"
+description: "Capacitor Core プラグイン 8.0.0 にアップグレードする際に、Capacitor の Android 統合を Firebase Installation ID に対応させます。"
+keywords: ["Firebase Installation ID migration", "Capacitor Core 8.0.0 migration", "passFirebaseInstallationId", "firebaseInstallationIdAvailable", "firebase_messaging_installation_id_enabled", "MoEngage Capacitor breaking change"]
+---
+
+Capacitor Core プラグイン 8.0.0 以降、SDK は Firebase Installation ID を使用してプッシュ用に Android デバイスを登録します。Firebase Installation ID は、デバイス上のアプリケーションの各インストールに Firebase が割り当てる識別子です。このプラグインバージョンは MoEngage Android BOM 4.7.0 を使用します。
+
+この移行は Android にのみ適用されます。iOS の統合は変更されません。
+
+この移行で必要な変更は、アプリケーションでプッシュトークンを登録するコンポーネントによって異なります。以下で該当するケースを特定し、そのケースの手順を完了してください。
+
+## アプリケーションに該当するケース {#which-case-applies-to-your-application}
+
+| 統合の状態 | ケース | 必要性 |
+| --- | --- | --- |
+| MoEngage SDK がトークンを登録します。アプリケーションはマニフェストファイルで `com.moengage.firebase.MoEFireBaseMessagingService` を宣言しており、トークン登録をオプトアウトしていません。 | [ケース 1](#case-1-the-moengage-sdk-registers-the-token) | 必須。これは破壊的変更です。 |
+| アプリケーションがトークンを登録し、`passFcmPushToken()` で MoEngage SDK に渡します。 | [ケース 2](#case-2-your-application-registers-the-token) | 推奨。以前の API は非推奨です。 |
+
+<Note>
+  アプリケーションがネイティブの Android コードでトークンを登録し、`MoEFireBaseHelper` で渡している場合は、このページのケース 2 ではなく、[Android の移行のケース 2](/ja/developer-guide/android-sdk/migration/migrating-to-firebase-installation-id#case-2-your-application-registers-the-token) に従ってください。
+</Note>
+
+## ケース 1: MoEngage SDK がトークンを登録する場合 {#case-1-the-moengage-sdk-registers-the-token}
+
+このケースは破壊的変更です。ステップ 1 から 3 を順番に完了してください。ステップ 4 は、アプリケーションが `pushTokenGenerated` イベントをリッスンしている場合にのみ適用されます。
+
+### ステップ 1: Firebase Messaging ライブラリを更新する {#step-1-update-the-firebase-messaging-library}
+
+`com.google.firebase:firebase-messaging` を 25.1.2 以上に更新します。このバージョンについては、[Firebase Android リリースノート](https://firebase.google.com/support/release-notes/android#messaging_v25-1-2)を参照してください。
+
+### ステップ 2: Firebase Installation ID を有効にする {#step-2-enable-the-firebase-installation-id}
+
+アプリケーションのマニフェストファイルに次のメタデータを追加します。
+
+<CodeGroup>
+
+```xml AndroidManifest.xml wrap
+<meta-data
+    android:name="firebase_messaging_installation_id_enabled"
+    android:value="true" />
+```
+
+</CodeGroup>
+
+詳細については、[Firebase Installation ID へのアクセスに関する Firebase のドキュメント](https://firebase.google.com/docs/cloud-messaging/android/get-started#access-firebase-installation-id)を参照してください。
+
+<Warning>
+  このメタデータがないと、SDK はプッシュに自動的に登録されず、デバッグビルドは起動時にクラッシュします。
+</Warning>
+
+### ステップ 3: MoEngage プラグインをアップグレードする {#step-3-upgrade-the-moengage-plugin}
+
+`capacitor-moengage-core` を 8.0.0 以上にアップグレードします。このバージョンには、Capacitor 8、compile SDK 36、minimum SDK 24 も必要です。このリリースのすべての変更については、[Capacitor SDK のリリースノート](/ja/release-notes/sdks/capacitor#18th-november-2026)を参照してください。
+
+### ステップ 4: pushTokenGenerated を firebaseInstallationIdAvailable に移行する {#step-4-migrate-pushtokengenerated-to-firebaseinstallationidavailable}
+
+このステップは、アプリケーションが `pushTokenGenerated` イベントをリッスンしている場合にのみ適用します。Core プラグイン 8.0.0 以降、SDK は FCM に対して `pushTokenGenerated` を送信しなくなりました。代わりに、Firebase Installation ID が使用可能になったときに発火する `firebaseInstallationIdAvailable` イベントをリッスンします。
+
+| 以前 | 現在 |
+| --- | --- |
+| `pushTokenGenerated` | `firebaseInstallationIdAvailable` |
+
+以下のコードブロックが置き換え後のコードです。そのままコピーしてください。
+
+<CodeGroup>
+
+```typescript TypeScript wrap
+import { MoECapacitorCore } from 'capacitor-moengage-core'
+MoECapacitorCore.addListener("firebaseInstallationIdAvailable", (data) => {
+  console.log("Received callback 'firebaseInstallationIdAvailable', data: " + JSON.stringify(data))
+});
+```
+
+</CodeGroup>
+
+### 影響 {#impact}
+
+この移行は必須です。移行が不完全だと到達可能性に影響し、プッシュトークンのドロップが発生するため、ステップ 1 から 3 を正しく完了してください。
+
+## ケース 2: アプリケーションがトークンを登録する場合 {#case-2-your-application-registers-the-token}
+
+まず [ケース 1](#case-1-the-moengage-sdk-registers-the-token) のステップ 1 からステップ 4 を完了してから、以下の API の変更を適用します。置き換え後の API は Capacitor Core プラグイン 8.0.0 以降でのみ使用できるため、アップグレード前にこの変更を適用するとエラーが発生します。
+
+次の表に置き換えの概要を示します。以下の手順のコードブロックには置き換え後の API のみを示しているため、コピーしたコードをそのまま使用できます。
+
+| 以前の API | 置き換え後 | 適用される条件 |
+| --- | --- | --- |
+| `passFcmPushToken()` | `passFirebaseInstallationId()` | 常に |
+
+SDK が保持している Installation ID を読み取るには、`getFirebaseInstallationId()` を呼び出します。この API は Core プラグイン 8.0.0 で新しく追加されたもので、以前のバージョンに相当するものはありません。
+
+### ステップ 5: passFcmPushToken を passFirebaseInstallationId に移行する {#step-5-migrate-passfcmpushtoken-to-passfirebaseinstallationid}
+
+`passFcmPushToken()` の代わりに `passFirebaseInstallationId()` を呼び出して、Firebase Installation ID を MoEngage SDK に渡します。Installation ID は、アプリケーションの Firebase 統合から取得します。
+
+| 以前 | 現在 |
+| --- | --- |
+| `passFcmPushToken({ token, appId })` | `passFirebaseInstallationId({ installationId, appId })` |
+
+以下のコードブロックが置き換え後のコードです。そのままコピーしてください。
+
+<CodeGroup>
+
+```typescript TypeScript wrap
+import { MoECapacitorCore } from 'capacitor-moengage-core'
+MoECapacitorCore.passFirebaseInstallationId({ installationId: "YOUR_INSTALLATION_ID", appId: "YOUR_WORKSPACE_ID" });
+```
+
+</CodeGroup>
+
+### 影響 {#impact}
+
+ケース 2 は破壊的変更ではありません。アプリケーションが識別子を自分で提供するため、この API の変更を行わなくても、Core プラグイン 8.0.0 でアプリケーションは引き続きプッシュに登録されます。必須なのは [ケース 1](#case-1-the-moengage-sdk-registers-the-token) のみです。
+
+それでも MoEngage は移行を推奨しています。Installation ID は Firebase がプッシュトークンを更新またはドロップしても引き続き使用できるため到達可能性が安定し、非推奨となった `passFcmPushToken()` を置き換えます。

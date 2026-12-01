@@ -1,0 +1,127 @@
+---
+title: "MoEngage Capacitor SDK を CocoaPods から Swift Package Manager に移行する"
+sidebarTitle: "CocoaPods から SPM への移行"
+description: "Capacitor の移行アシスタントを使用して、通知拡張機能と CI スクリプトを含め、既存の MoEngage Capacitor アプリケーションの iOS 側を CocoaPods から Swift Package Manager (SPM) に移行します。"
+keywords: ["cocoapods to spm", "capacitor cocoapods migration", "capacitor swift package manager", "capacitor-moengage-core spm", "MoEngage-iOS-SDK", "npx cap spm-migration-assistant", "CapApp-SPM", "debug.xcconfig", "MoEngageRichNotification", "apple-sdk", "duplicate symbols", "cocoapods read-only"]
+---
+
+このガイドでは、既存の MoEngage Capacitor アプリケーションの iOS 側を CocoaPods から Swift Package Manager (SPM) に移行する方法について説明します。SPM のサポートは `capacitor-moengage-core` [7.0.0](/ja/release-notes/sdks/capacitor) から開始され、Capacitor 7 が必要です。Capacitor には、プロジェクトを SPM に変換する移行アシスタントが用意されています。このガイドの手順では、アシスタントが処理しない MoEngage 固有のタスク、つまり `Podfile` で手動で宣言している MoEngage の Pod と、プッシュ通知拡張機能のターゲットについて説明します。Capacitor 固有の移行手順については、Capacitor のドキュメントの [Using Swift Package Manager](https://capacitorjs.com/docs/ios/spm) を参照してください。
+
+JavaScript コード、SDK の初期化、およびダッシュボードの構成は変更されません。
+
+## 移行の範囲 {#migration-scope}
+
+<Note>
+  CocoaPods レジストリは 2026 年 12 月 2 日に読み取り専用になり、MoEngage はその日まで新しい SDK バージョンを CocoaPods に公開します。この日以降、新しい MoEngage SDK バージョンは Swift Package Manager でのみ提供されます。MoEngage は、2026 年 12 月 2 日より前に移行を計画することを推奨しています。
+
+  移行アシスタントは、`Podfile`、`Podfile.lock`、`App.xcworkspace` を削除します。アプリケーション内の他のすべての Capacitor プラグインが SPM をサポートしてから移行してください。
+</Note>
+
+## 始める前に {#before-you-begin}
+
+- Capacitor 7 を使用します。
+- `capacitor-moengage-core` [7.0.0](/ja/release-notes/sdks/capacitor) 以降を使用し、アプリケーションで Geofence プラグインを使用している場合は MoEngage Geofence プラグインもアップグレードします。
+- `package.json` 内の他のすべてのプラグインが SPM をサポートしていることを確認します。移行アシスタントは、SPM をサポートしていないプラグインについて警告します。
+- 通知サービス拡張機能やコンテンツ拡張機能など、MoEngage を使用している拡張機能ターゲットを確認します。
+- `ios` ディレクトリを含め、プロジェクトをコミットまたはバックアップします。
+
+## ステップ 1: パッケージをアップグレードする {#step-1-upgrade-the-packages}
+
+MoEngage プラグインと Capacitor パッケージをアップグレードしてから、Web アセットを再ビルドします。MoEngage プラグインは Capacitor 7 のみをサポートしているため、Capacitor パッケージはバージョン 7 に固定します。`@latest` タグを使用すると Capacitor の新しいメジャーバージョンがインストールされ、SPM のパッケージ解決が失敗します。
+
+```bash Bash
+npm install capacitor-moengage-core@^7.0.0 @capacitor/core@^7 @capacitor/ios@^7
+npm install -D @capacitor/cli@^7
+npm run build
+```
+
+## ステップ 2: 手動で宣言された MoEngage の Pod を書き留める {#step-2-note-the-manually-declared-moengage-pods}
+
+アシスタントを実行する前に、`ios/App/Podfile` を開き、`Podfile` で拡張機能ターゲット用に宣言されているすべての `MoEngage-iOS-SDK` の Pod を書き留めます。
+
+```ruby Podfile
+target 'NotificationService' do
+  pod 'MoEngage-iOS-SDK/RichNotification'
+end
+```
+
+アシスタントは `Podfile` を削除するため、`Podfile` で宣言されている Pod もファイルとともに削除されます。同等の Swift パッケージは[ステップ 5](#step-5-update-the-push-notification-extensions) で追加します。`capacitor-moengage-core` プラグインはメインアプリのターゲットに MoEngage iOS SDK を自動的に追加するため、メインアプリのターゲット用の Pod を置き換える必要はありません。
+
+## ステップ 3: 移行アシスタントを実行する {#step-3-run-the-migration-assistant}
+
+プロジェクトのルートから、次のコマンドを実行します。
+
+```bash Bash
+npx cap spm-migration-assistant
+```
+
+アシスタントは `pod deintegrate` を実行し、`Podfile`、`Podfile.lock`、`App.xcworkspace` を削除して、プラグインから生成された `Package.swift` を含む `CapApp-SPM` フォルダーを作成し、`ios` ディレクトリに `debug.xcconfig` ファイルを追加します。
+
+<Warning>
+  MoEngage SDK が CocoaPods と SPM の両方から追加されている場合、ビルドはシンボルの重複で失敗します。移行後にこれを防ぐには、次のようにします。
+
+  - `Podfile` を再作成しないでください。
+  - `pod install` を実行しないでください。CocoaPods のファイルが再作成されます。
+</Warning>
+
+## ステップ 4: Xcode を構成する {#step-4-configure-xcode}
+
+1. Xcode でプロジェクトを開きます。
+
+   ```bash Bash
+   npx cap open ios
+   ```
+
+2. **App** プロジェクトを選択し、**Package Dependencies** タブを開きます。
+3. **+** をクリックし、**Add Local** を選択して `CapApp-SPM` フォルダーを選び、**Add Package** をクリックします。次の画面が表示されたら、もう一度 **Add Package** をクリックします。
+4. **App** プロジェクトの **Info** タブを開き、**Add Configuration file** を選択して `debug.xcconfig` を選び、その構成を **xcconfig** に設定します。
+5. メインアプリのターゲットの **General > Frameworks, Libraries, and Embedded Content** に `CapApp-SPM` があることを確認します。`CapApp-SPM` が表示されていない場合は、**+** をクリックしてパッケージを追加します。
+
+## ステップ 5: プッシュ通知拡張機能を更新する {#step-5-update-the-push-notification-extensions}
+
+このステップは、アプリケーションに MoEngage を使用する通知サービス拡張機能または通知コンテンツ拡張機能がある場合にのみ実行します。
+
+拡張機能ターゲットは `CapApp-SPM` に含まれないため、`MoEngageRichNotification` ライブラリを手動で追加します。
+
+1. [Capacitor のリリースノート](/ja/release-notes/sdks/capacitor)を開き、お使いの `capacitor-moengage-core` のバージョンを見つけて、**Dependencies > iOS** に記載されている **MoEngage-iOS-SDK** のバージョンを書き留めます。
+2. **File > Add Package Dependencies** を選択し、`https://github.com/moengage/apple-sdk.git` を入力して、**Dependency Rule** を、リリースノートのバージョンの **Exact Version** に設定します。
+3. プロダクトの画面で、**MoEngageRichNotification** を **App** ターゲットに設定し、その他のプロダクトは **None** のままにします。
+4. 通知サービス拡張機能のターゲットで **General > Frameworks and Libraries** を開き、**+** をクリックして **MoEngageRichNotification** を追加します。プッシュテンプレートを使用している場合は、コンテンツ拡張機能のターゲットにも同じ操作を行います。
+
+<Note>
+  今後 `capacitor-moengage-core` をアップグレードするときは、Capacitor のリリースノートを開いてアップグレード先のバージョンを見つけ、そのバージョンに記載されている MoEngage-iOS-SDK のバージョンを書き留めます。次に、Xcode で **Package Dependencies** を開いて **apple-sdk** を選択し、その **Exact Version** をそのバージョンに変更します。`apple-sdk` のバージョンが MoEngage-iOS-SDK のバージョンと一致しない場合、パッケージの解決は失敗します。
+</Note>
+
+拡張機能のコードは変更されません。通知拡張機能のセットアップについては、iOS SDK のドキュメントの[リッチプッシュ](/ja/developer-guide/ios-sdk/push/basic/ios-push-integration-tutorial)および[プッシュテンプレート](/ja/developer-guide/ios-sdk/push/optional/push-templates)を参照してください。
+
+## ステップ 6: ワークフローを更新する {#step-6-update-your-workflow}
+
+- npm パッケージを追加または削除した後は、`npx cap sync` を実行します。Capacitor が `CapApp-SPM` を更新します。Capacitor CLI によって手動の変更が上書きされる可能性があるため、`CapApp-SPM` の内容は手動で編集しないでください。
+- CI とローカルのスクリプトから、すべての `pod install` ステップを削除します。移行によって `App.xcworkspace` が削除されるため、代わりに `.xcodeproj` をビルドします。
+
+## ステップ 7: 移行を確認する {#step-7-verify-the-migration}
+
+1. Xcode で **Product > Clean Build Folder** を選択します。
+2. アプリケーションをビルドして実行します。
+
+   ```bash Bash
+   npx cap run ios
+   ```
+
+3. SDK の初期化ログに、アップグレード後の MoEngage SDK のバージョンが表示されることを確認します。
+4. **Product > Archive** を選択し、アーカイブが成功することを確認します。アーカイブビルドでは、リリースビルドで拡張機能ターゲットがテストされます。
+5. テストプッシュ通知を送信します。デバイスが通知を受信すること、SDK が通知のインプレッション (Notification Received イベント) をトラッキングすること、リッチコンテンツがレンダリングされることを確認します。アプリケーションで Geofence プラグインを使用している場合は、ジオフェンスの機能も確認します。
+
+## トラブルシューティング {#troubleshooting}
+
+| 問題 | 原因と修正方法 |
+| :-- | :-- |
+| 移行アシスタントがプラグインについて警告する | プラグインが SPM をサポートしていません。プラグインの新しいバージョンがあるかを確認するか、プラグインが SPM をサポートするまでアプリケーションを CocoaPods のままにします。 |
+| シンボルの重複、または「Multiple commands produce」 | MoEngage が CocoaPods と SPM の両方から追加されています。`Podfile` が再作成されたか、`pod install` が実行されました。`Podfile`、`Podfile.lock`、`Pods/` フォルダーを削除して、再ビルドします。 |
+| `apple-sdk` のバージョン競合でパッケージの解決が失敗する | `apple-sdk` のバージョンが、お使いの `capacitor-moengage-core` のバージョンが使用する MoEngage-iOS-SDK のバージョンと一致していません。この不一致は通常、プラグインのアップグレード後に発生します。[Capacitor のリリースノート](/ja/release-notes/sdks/capacitor)を開き、お使いの `capacitor-moengage-core` のバージョンを見つけて、記載されている MoEngage-iOS-SDK のバージョンを書き留めます。次に、Xcode で **Package Dependencies** を開いて **apple-sdk** を選択し、その **Exact Version** をそのバージョンに設定します。 |
+| リッチメディアがレンダリングされない、または DEBUG ビルドでリッチプッシュ時にアプリがクラッシュする | 拡張機能ターゲットまたは App ターゲットに `MoEngageRichNotification` がありません。[ステップ 5](#step-5-update-the-push-notification-extensions) の説明に従って、両方のターゲットにライブラリを追加します。 |
+| パッケージが見つからない、またはプラグインの追加後にビルドが失敗する | `npx cap sync ios` を実行してから、Xcode で **File > Packages > Reset Package Caches** を選択します。 |
+| `debug.xcconfig` のビルド設定がない | 構成ファイルがアタッチされていません。[ステップ 4](#step-4-configure-xcode) の構成ファイルの手順を完了します。 |
+| 拡張機能ターゲットで **+** をクリックしても `MoEngageRichNotification` が表示されない | `apple-sdk` パッケージがプロジェクトに追加されていません。[ステップ 5](#step-5-update-the-push-notification-extensions) の説明に従って、Capacitor のリリースノートに記載された正確なバージョンで `apple-sdk` パッケージを追加します。 |
+| No such module `Capacitor` または `CapacitorMoengageCore` | App ターゲットが `CapApp-SPM` をリンクしていません。[ステップ 4](#step-4-configure-xcode) の最後の部分を完了します。`CapApp-SPM` が **Frameworks, Libraries, and Embedded Content** に表示されていることを確認し、表示されていない場合は **+** で `CapApp-SPM` を追加します。 |
+| 通知は届くが、画像やテンプレートが表示されない | `MoEngageRichNotification` が App ターゲットにリンクされていません。**App** ターゲットを選択し、**General > Frameworks, Libraries, and Embedded Content** を開いて **+** をクリックし、**MoEngageRichNotification** を追加して再ビルドします。 |

@@ -1,0 +1,90 @@
+---
+title: "インポートエラーリファレンス"
+description: "空の行、ファイルが見つからない、UTF-8 エンコーディングエラーなど、MoEngage でよく発生するファイルインポートエラーの原因と修正方法です。"
+keywords: ["import errors", "file import failed", "empty rows error", "file not found at the location", "periodic SFTP import failed", "UTF-8 encoding error", "utf-8 codec can't decode byte", "unsupported format or contains invalid characters"]
+---
+
+このページを使用して、ファイルインポートで表示されるエラーを調べます。インポートのセットアップとファイルの要件については、[ファイルインポートのセットアップ](/ja/user-guide/data/imports/setting-up-a-file-import)を参照してください。
+
+## ファイルエラー {#file-errors}
+
+| エラー | 原因 | 修正方法 |
+| --- | --- | --- |
+| Empty rows | ファイルに空白行があります。空白行は、ファイルの作成時や保存時、特に Microsoft Excel で意図せず追加されることがよくあります。 | <ol><li>メモ帳などのテキストエディター、または Google スプレッドシートでファイルを開きます。</li><li>ファイルの末尾までスクロールし、下矢印キーを押します。カーソルが下に移動する場合、ファイルに空の行があります。</li><li>空の行を削除します。</li><li>エディターから直接 CSV ファイルとして保存し、再度インポートします。</li></ol> |
+| File not found at the location | <ul><li>**初回インポート**: 指定された SFTP の場所にファイルがありません。</li><li>**定期インポート**: ファイルは別のインポートの一部としてすでに処理されています。[命名規則](/ja/user-guide/data/imports/setting-up-a-file-import#naming-conventions)で説明されているとおり、MoEngage はすでに処理したファイル名をスキップします。</li></ul> | <ul><li>インポートページで、ステータスにカーソルを合わせるとエラーの詳細が表示されます。</li><li>初回インポートの場合は、指定された SFTP フォルダーにファイルが存在することを確認します。</li><li>各ファイルは 1 つのインポートでのみ処理します。複数のインポートで同じファイルが必要な場合は、各コピーに一意のファイル名を付けるか、コピーを別のフォルダーパスに保存します。</li></ul> |
+| ファイルが大きすぎるためにインポートが失敗する | 各ファイルは、ユーザーインポートの場合は 1 GB 未満、イベントまたは補助データのインポートの場合は 500 MB 未満である必要があります。PGP で暗号化されたファイルの場合、MoEngage は先にファイルを復号してからサイズをチェックするため、暗号化された状態で上限を下回っているファイルでも失敗することがあります。 | 復号後の各ファイルが、そのインポートタイプの上限内であることを確認します。詳細については、[制限](/ja/user-guide/data/imports/setting-up-a-file-import#limits)を参照してください。 |
+| File is in an unsupported format or contains invalid characters. Please save it as UTF-8 and re-upload.<br />別名: `'utf-8' codec can't decode byte 0xe9 in position 154: invalid continuation byte` | ファイルが、MoEngage で必須の UTF-8 エンコーディングで保存されていません。これは、データに特殊文字、アクセント、絵文字、または他の言語の記号が含まれている場合によく発生します。 | ファイルを UTF-8 エンコーディングで保存します。[UTF-8 エンコーディングエラーを修正する](#fix-utf-8-encoding-errors)を参照してください。 |
+
+Amazon S3 からのイベントデータのアップロードがタイムアウトエラーで失敗する場合は、[S3 からのイベントデータのアップロードがタイムアウトエラーで失敗するのはなぜですか?](/ja/user-guide/data/faqs-data/why-are-event-data-uploads-from-s3-failing-due-to-a-timeout-error) を参照してください。
+
+<img alt="file not found at the location エラーが表示されたファイルインポートのステータス" src="/images/moengage_480553.png" />
+
+## UTF-8 エンコーディングエラーを修正する {#fix-utf-8-encoding-errors}
+
+<img alt="ファイルを UTF-8 で保存して再アップロードするよう求めるインポートエラー" src="/images/moengage_34dce1.png" />
+
+<img alt="utf-8 コーデックがバイトをデコードできないことを示すインポートエラー" src="/images/moengage_0bd3b4.png" />
+
+UTF-8 は、ほぼすべての言語のほぼすべての文字を表現できる文字エンコーディング規格です。MoEngage では、言語や特殊文字に関係なくすべてのユーザープロパティが正しく処理および保存されるように、データファイルを UTF-8 にする必要があります。ASCII や ISO-8859-1 などの他のエンコーディングで保存されたファイルは、サポートする文字が限られます。誤ったエンコーディングを使用するとデータが破損し、文字が奇妙な記号 (たとえば「Ã©」) として表示されることがあります。
+
+### ファイルのエンコーディングを確認する {#check-the-file’s-encoding}
+
+- **現在のエンコーディングを特定する**: Visual Studio Code や Notepad++ などのテキストエディターでファイルを開きます。現在のエンコーディングは通常、ウィンドウの右下隅のステータスバーに表示されます。
+- **有効な UTF-8 ではない文字を見つける**: UTF-8 に設定したテキストエディターでファイルを開きます。無効な文字は、疑問符の入った黒いひし形やその他の文字化けした記号として表示されることがよくあります。ファイルの内容をオンラインの ASCII または UTF-8 チェッカーに貼り付けることもできます。チェッカーは準拠していない文字を強調表示します。
+
+### ファイルを UTF-8 エンコーディングで保存する {#save-the-file-with-utf-8-encoding}
+
+<Tabs>
+  <Tab title="Microsoft Excel">
+    **CSV UTF-8 として保存する (新しいバージョンの Microsoft Excel)**
+
+    1. Microsoft Excel でファイルを開きます。
+    2. **File** > **Save As** に移動します。
+    3. **Save as type** リストで、**CSV UTF-8 (Comma delimited) (\*.csv)** を選択します。
+    4. **Save** をクリックします。
+
+    **テキストインポートウィザードを使用する (古いバージョンの Microsoft Excel)**
+
+    お使いのバージョンの Microsoft Excel に **CSV UTF-8** オプションがない場合:
+
+    1. Microsoft Excel で新しい空白のブックを開きます。
+    2. **Data** タブで、**From Text/CSV** をクリックします。
+    3. CSV ファイルを選択し、**Import** をクリックします。
+    4. プレビューで、テキストが正しく表示される **File Origin** エンコーディングを選択します (たとえば **1252: Western European (Windows)**)。
+    5. **Load** をクリックして、データを空白のシートにインポートします。
+    6. **File** > **Save As** に移動します。
+    7. **Save** ボタンの横にある **Tools** リストで、**Web Options** を選択します。
+    8. **Encoding** タブの **Save this document as** で、**Unicode (UTF-8)** を選択します。
+    9. **OK** をクリックしてから、**Save** をクリックします。
+  </Tab>
+  <Tab title="Google Sheets">
+    Google スプレッドシートは UTF-8 エンコーディングを自動的に処理します。
+
+    1. Google スプレッドシートを開きます。
+    2. **File** > **Import** に移動し、ファイルをアップロードします。
+    3. データが正しいことを確認したら、**File** > **Download** に移動します。
+    4. **Comma Separated Values (.csv)** を選択します。ファイルは UTF-8 形式でダウンロードされます。
+  </Tab>
+  <Tab title="Notepad (Windows)">
+    1. メモ帳でファイルを開きます。
+    2. **File** > **Save As** に移動します。
+    3. **Save As** ダイアログボックスの下部にある **Encoding** リストで、**UTF-8** を選択します。
+    4. **Save** をクリックします。
+  </Tab>
+</Tabs>
+
+### サポートされる文字とサポートされない文字 {#supported-and-unsupported-characters}
+
+正しく UTF-8 でエンコードされたファイルでは、MoEngage は次をサポートします。
+
+- **標準の英数字**: a-z、A-Z、0-9。
+- **一般的な記号**: @、.、\_、-、+、! など、名前、メールアドレス、住所によく見られる記号。
+- **各国語の文字とアクセント**: ñ、é、ü、ç。
+- **記号と絵文字**: たとえば、€ や ₹ などの通貨記号や絵文字。
+
+次のものは、ファイルが UTF-8 でエンコードされていてもインポートエラーの原因になることがあります。
+
+- **複雑な属性タイプ**: JSON オブジェクト、ディクショナリ、リストなどの複雑なデータを、1 つの CSV フィールドに直接インポートすることはできません。
+- **誤った改行文字**: サポートされている改行文字は `\n` (Line Feed) のみです。Windows で作成されたファイルは `\r\n` (Carriage Return + Line Feed) を使用することがあり、解析の問題を引き起こす可能性があります。Google スプレッドシートやテキストエディターでファイルを保存すると、多くの場合これが修正されます。
+- **非表示の制御文字**: null 文字などの印刷できない文字は、ファイルを破損させ、インポートの失敗を引き起こす可能性があります。これらは、特定のシステムからデータをエクスポートしたときに混入することがよくあります。
+- **非常に小さいファイル**: データが 5 行未満のファイルはエラーを引き起こすことがあります。この場合は、ダミーの行を追加して最小行数を満たします。

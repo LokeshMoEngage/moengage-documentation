@@ -1,0 +1,105 @@
+---
+title: "エージェントの権限とセキュリティ"
+description: "MoEngage の Merlin AI エージェントを管理する前提条件、権限スコープ、データプライバシーのプロトコル、エンタープライズセキュリティのガードレールを確認します。"
+keywords: "RBAC, role-based access control, agent security, data governance, tool permissions, agent audit trail, data privacy, zero model training, agent permissions, global agent permissions, custom agent permissions, agent safeguards, prerequisites, feature enablement, Early Access"
+---
+
+このガイドでは、Merlin AI エージェントを実行する前に必要なもの、エージェントがワークスペースで実行を許可されていること、MoEngage がデータを保護する方法について説明します。このガイドは、[Global Agent](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/global-agent) とお客様の [Custom Agents](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents) に適用されます。
+
+## 前提条件 {#prerequisites}
+
+最初のタスクを実行する前に、次のことを確認してください。
+
+- **ワークスペースで機能が有効になっている。** [機能の有効化](#feature-enablement)を参照してください。
+- **MoEngage のロールが作業をカバーしている。** エージェントはお客様自身の権限の範囲内で動作するため、エージェントが読み取るデータとエージェントが行う変更について、MoEngage のネイティブ権限が必要です。[ロールベースのアクセス制御 (RBAC) との関係](#overlap-with-role-based-access-control-rbac)を参照してください。
+- **ワークスペースに使用可能な MoEngage Credits がある。** エージェントの実行ごとに、ワークスペースの月間残高が消費されます。[Merlin AI の使用量](/ja/user-guide/settings/account/billing/merlin-ai-usage)を参照してください。
+
+## 機能の有効化 {#feature-enablement}
+
+MoEngage は、ワークスペースごとに次の機能を有効にします。機能がダッシュボードに表示されない場合は、カスタマーサクセスマネージャー (CSM) に連絡するか、[サポートチケットを作成](/ja/user-guide/contact-support/raise-a-support-ticket-through-moengage-dashboard)してください。
+
+| 機能 | ステータス | 機能を使用できない場合の表示 |
+| :--- | :--- | :--- |
+| **Global Agent** | 早期アクセス。ワークスペースごとに順次有効化 | コンポーザーのエージェントリストに Global Agent が表示されません。 |
+| **Custom Agents** | 早期アクセス | **Merlin AI** メニューに **Custom Agents** が表示されません。 |
+| **コネクター** | ワークスペースごとに有効化 | **Connectors** ページにアプリケーションが表示されません。[外部アプリを Custom Agents に接続する](/ja/user-guide/ai-and-intelligence/merlin-ai/connectors/connect-external-apps)を参照してください。 |
+| **サブエージェント** | ワークスペースごとに有効化 | Agent Builder に **Sub Agents** セクションが表示されません。[マルチエージェントワークフローの構築](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/build-multi-agent-workflows)を参照してください。 |
+| **画像の生成と画像の分析** | ワークスペースごとに有効化 | ツールピッカーに画像ツールが表示されません。[画像を生成および分析する](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents#generate-and-analyze-images)を参照してください。 |
+
+エージェントが使用できるツールは、MoEngage がワークスペースで有効にしているものによっても異なるため、このセクションに記載されている機能が有効になっていない場合があります。
+
+<Note>
+ 一部のワークスペースでは、**Expert** モデルティアでエージェントを実行すると認可エラーが発生します。このエラーが発生した場合は、エージェントを **Balanced** ティアに切り替えるか、MoEngage サポートにお問い合わせください。[モードを選択する](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/run-and-manage-agent-tasks#choose-a-mode)を参照してください。
+</Note>
+
+## エージェントが実行を許可されていること {#what-an-agent-is-permitted-to-do}
+
+エージェントは、ツールを通じてワークスペースにアクセスします。Global Agent は MoEngage がワークスペースで有効にしているツールを持ち、Custom Agent は作成者が Agent Builder で割り当てたツールを持ちます。
+
+### 機能の決まり方 {#how-capabilities-are-derived}
+
+- **ツールの割り当て:** エージェントは、明示的なツールを持つアクションのみを実行できます。Custom Agent に `Read campaign analytics` が割り当てられていても `Create campaign drafts` が割り当てられていない場合、ユーザーがチャットのプロンプトに何を入力しても、そのエージェントがキャンペーンを変更または作成することは根本的に不可能です。ツールを割り当てる手順については、[ツールを割り当てる](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents#assign-tools)を参照してください。
+- **読み取りと書き込みの境界:** 読み取り専用のツールでは、エージェントはデータを取得して分析できます。書き込みツールでは、エージェントはデータを変更できます。
+- **システムのハードリミット:** 完全な書き込み権限が割り当てられていても、エージェントには自動送信や公開の機能はありません。最終的なデプロイには、標準の MoEngage ビルダーを通じた人による操作が必要です。
+
+### エージェントがワークスペースに書き込むもの {#what-an-agent-writes-to-your-workspace}
+
+お客様の指示に応じて、対応するツールを持つエージェントは次のことを行います。
+
+- **キャンペーンの下書きを作成および編集する。**
+- **既存のキャンペーンまたは Flow のステータスを変更する。** エージェントは、キャンペーンの一時停止、再開、停止、および Flow の一時停止、再開、停止、廃止、アーカイブを行います。
+- **コンテンツを書き込む。** エージェントは、テストメッセージを送信し、コンテンツブロック、メールテンプレート、カタログアイテムを書き込みます。
+
+### お客様が行う手順 {#steps-that-stay-with-you}
+
+キャンペーンの公開はお客様が行います。エージェントは、キャンペーンを公開しないように指示されています。書き込みツールが有効になっていても、エージェントは下書きの作成と、既存のキャンペーンの編集、一時停止、再開、停止を行うだけで、キャンペーンを開始または公開することはありません。最終的な公開は、エージェントが生成した下書き ID を使用して、標準の MoEngage キャンペーンビルダーから手動で実行します。
+
+## データプライバシー、セキュリティ、ガバナンス {#data-privacy-security-and-governance}
+
+エージェントは、キャンペーンのメタデータ、分析、カスタムセグメントなどの実際のワークスペースデータを処理するため、MoEngage はエンタープライズのセキュリティ基準を満たす厳格なデータガバナンスのプロトコルを適用しています。
+
+### データの取り扱いとモデルのトレーニング {#data-handling-and-model-training}
+
+お客様は、独自のデータの完全な所有権と管理権を保持します。
+
+- **モデルのトレーニングに使用しない:** MoEngage は、ワークスペースのデータ、ユーザーセグメント、キャンペーンのコンテンツ、タスクのトランスクリプトを、Merlin AI や基盤となる大規模言語モデル (LLM) のトレーニングに使用しません。
+- **データの分離:** タスク中に処理されるすべてのデータは、特定の MoEngage ワークスペース内に厳密に分離されます。エージェントは、他の組織や環境のデータを相互参照できません。タスクは実行されるワークスペースのみを読み取り、タスクを異なる組織間で共有することはできません。
+- **共有メモリのスコープ:** エージェントはワークスペース全体で共有されるメモリストアに書き込むため、あるエージェントが記録した事実は、Global Agent を含め、同じワークスペース内の他のすべてのエージェントが読み取ることができます。このストアが別のワークスペースや組織に及ぶことはなく、ストアを読み取っても、実行しているユーザーの権限ですでに許可されている範囲を超えるアクセス権は付与されません。その内容は、ダッシュボードや API から表示またはクリアすることはできず、エージェントを削除しても、そのエージェントが追加した事実は残ります。詳細については、[エージェントメモリ](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/run-and-manage-agent-tasks#agent-memory)を参照してください。
+
+### ロールベースのアクセス制御 (RBAC) との関係 {#overlap-with-role-based-access-control-rbac}
+
+エージェントは、組織の既存のガバナンス構造を尊重します。
+
+- ユーザーがエージェントを操作するとき、エージェントは、割り当てられたツールと、ユーザーの基盤となる MoEngage の RBAC 権限の共通部分の範囲内で動作します。
+- ユーザーが財務分析を表示したり特定のキャンペーンを変更したりする MoEngage のネイティブ権限を持っていない場合、エージェントはそれらの制限を回避して、ユーザーに代わってそのデータを取得または変更することはできません。
+- RBAC に加えて、MoEngage は Custom Agent の編集、公開、一時停止、削除をその**作成者**に制限しています。公開エージェントにアクセスできる他のワークスペースメンバーは、エージェントを実行または複製できますが、変更または削除することはできません。作成者のみが実行できるアクションの完全な一覧については、[Custom Agents を管理する](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents#manage-custom-agents)を参照してください。
+- スケジュールされた実行はすべて、スケジュールされた実行が発火したときにダッシュボードを表示しているユーザーではなく、作成者の権限を使用して実行されるため、MoEngage はスケジュールの構成と編集をエージェントの**作成者**に制限しています。スケジュールを構成する手順については、[トリガーを設定する](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents#set-a-trigger)を参照してください。
+- スケジュールされた実行は、作成者として認証されます。必要なツールについて作成者の保存済み認証情報がない場合、そのツールは実行されず、認証情報のエラーを報告します。
+- エージェントがタスクの一部をサブエージェントに委任する場合、サブエージェントはサブエージェントの作成者ではなく、実行を開始したユーザーの権限と認証情報で実行されます。サブエージェントは独自のツールの割り当てを保持するため、読み取り専用のツールに制限されたコーディネーターでも、書き込みツールを持つサブエージェントに委任できます。このツールリストは権限昇格の手段にはなりません。MoEngage は、MoEngage のデータやキャンペーンに対する各アクションを、呼び出し時点での実行ユーザーの実際の権限に照らして認可するため、そのユーザー自身が実行できない委任された書き込みは失敗します。委任によって、コーディネーターの作成者がすでに持っていないアクセス権が与えられることはありません。また、MoEngage はビルダーが別のユーザーのプライベートエージェントをロスターに追加することをブロックするため、委任がビルダーから見えないエージェントに及ぶことはありません。詳細については、[マルチエージェントワークフローの構築](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/build-multi-agent-workflows)を参照してください。
+- コネクターはエージェントを構築したユーザーではなくタスクを開始したユーザーを認証するため、エージェントが外部アプリケーションにアクセスできるのは、そのユーザーが自分のアカウントから付与したアクセス権の範囲内のみです。詳細については、[外部アプリを Custom Agents に接続する](/ja/user-guide/ai-and-intelligence/merlin-ai/connectors/connect-external-apps)を参照してください。
+
+### タスクの所有権 {#task-ownership}
+
+各タスクには 1 人の所有者がいます。所有者はタスクを開始したユーザーです。所有者がタスク内のすべてのメッセージを送信し、同僚は共有されたタスクを読むことはできますが、会話を続けることはできません。自分が所有するタスクで同僚ができることについては、[同僚がタスクでできること](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/merlin-ai-agents-home#what-a-colleague-does-on-your-task)を参照してください。
+
+### コンプライアンスのガードレール {#compliance-guardrails}
+
+エージェントが実行するすべてのアクションは、完全にログに記録され、監査可能です。
+
+- **トレーサビリティ:** 使用された正確なパラメーターと実行時刻を含め、すべてのツールの実行が基盤となる監査ログに記録されます。ダッシュボードに表示されるトランスクリプトには、記録されたすべてのツール呼び出しが表示されない場合があります。
+- **サマリーメール:** タスクのサマリーメールをリクエストすると、サマリーとその添付ファイルは MoEngage の外部に出て、外部のメールボックスに届きます。MoEngage は受信者をタスクを実行したユーザー (スケジュールされたタスクの場合はエージェントの作成者) に固定しており、メールを他のユーザーにリダイレクトしたりコピーしたりすることはできません。[サマリーメールを送信する](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents#send-summary-emails)を参照してください。
+- **不変性:** トランスクリプトの個々のイベントをユーザーが編集することはできません。タスクは削除できず、そのトランスクリプトはエージェントの履歴に残り、表示できます。Custom Agent を削除すると、タスク履歴は消去されずにアーカイブされます。MoEngage は監査のために記録を保持しますが、標準のギャラリーインターフェースからは履歴にアクセスできなくなります。トランスクリプトの確認の詳細については、[タスクトランスクリプトの構成](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/run-and-manage-agent-tasks#anatomy-of-a-task-transcript)を参照してください。
+
+## 次のステップ {#next-steps}
+
+<CardGroup cols={3}>
+  <Card title="Merlin AI Agents ホーム" icon="house" href="/ja/user-guide/ai-and-intelligence/merlin-ai/agents/merlin-ai-agents-home">
+    ハブにアクセスし、タスクを開始して、ワークスペース内のタスクを管理します。
+  </Card>
+  <Card title="タスクの実行と管理" icon="play" href="/ja/user-guide/ai-and-intelligence/merlin-ai/agents/run-and-manage-agent-tasks">
+    実行中のタスクを追跡し、トランスクリプトを読み、出力を確認して、エージェントメモリを理解します。
+  </Card>
+  <Card title="Custom Agent を構築する" icon="wrench" href="/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents">
+    繰り返し行う作業を、独自の指示、ツール、スケジュールを持つエージェントにします。
+  </Card>
+</CardGroup>

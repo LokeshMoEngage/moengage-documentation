@@ -1,0 +1,174 @@
+---
+title: "Antavo"
+description: "Antavo の Trusted Site と Webhook ワークフローを使用して、Antavo のロイヤルティイベントと顧客データをリアルタイムで MoEngage に送信します。"
+keywords: ["Antavo", "Antavo Loyalty Engine", "loyalty", "Trusted Sites", "webhook", "event forwarding", "MoEngage integration"]
+---
+
+# はじめに {#introduction}
+
+[Antavo](https://antavo.com/) Loyalty Engine は、ブランドがポイント、ティア、リワード、チャレンジを使用したロイヤルティプログラムを運営するためのロイヤルティ管理プラットフォームです。
+
+# MoEngage × Antavo {#moengage-×-antavo}
+
+MoEngage と Antavo の統合により、Antavo のロイヤルティイベントと顧客データがリアルタイムで MoEngage に送信されます。Antavo でイベントが発生するたびに、Antavo のワークフローが Webhook を使用してそのイベントを専用の MoEngage エンドポイントに送信します。MoEngage はデータをユーザーのプロファイルに追加するため、セグメント、キャンペーン、Flows で使用できます。
+
+次の 2 つの同期タイプのいずれかをセットアップできます。
+
+- **イベント同期**: Antavo のイベントを送信し、ユーザープロファイルを更新します。
+- **ユーザー同期**: ユーザープロファイルのみを更新します。
+
+## ユースケース {#use-cases}
+
+Antavo を MoEngage と統合すると、次のようなユースケースに対応できます。
+
+- **ロイヤルティをトリガーとするメッセージ**: 顧客がポイントを獲得したとき、リワードを請求したとき、またはティアが上がったときにメッセージを送信します。
+- **ロイヤルティセグメント**: ティアやポイント残高などのロイヤルティデータでユーザーをグループ化し、グループごとに独自のキャンペーンでターゲットにします。
+- **統合された顧客プロファイル**: ロイヤルティのアクティビティを、ユーザーのアプリ、Web、キャンペーンのアクティビティと同じ MoEngage プロファイルに保持します。
+
+# 統合 {#integration}
+
+<Info>
+  **前提条件**
+
+  - Antavo Loyalty Engine ワークスペースへの管理者アクセス権。
+  - MoEngage の Workspace ID と Data API Key。これらを確認するには、MoEngage UI で **Settings** \> **Account** \> **APIs** に移動します。
+  - [ステップ 1](/ja/partner-guide/commerce-and-loyalty/loyalty/antavo#step-1-get-your-antavo-endpoint-from-moengage) で MoEngage から取得する、専用の Antavo エンドポイント。
+</Info>
+
+## ステップ 1: MoEngage から Antavo エンドポイントを取得する {#step-1-get-your-antavo-endpoint-from-moengage}
+
+MoEngage サポートに連絡し、次の情報を共有します。
+
+- **同期タイプ**: イベント同期またはユーザー同期。
+- **識別子**: 両方のプラットフォームで顧客を識別するフィールド。たとえば、MoEngage の顧客 ID にマッピングされた Antavo の顧客 ID。
+- **フィールド**: MoEngage がフィールドマッピングを構築できるように、送信予定のデータのサンプル。
+
+MoEngage サポートから、エンドポイント URL と、MoEngage が想定するフィールド名のリストが共有されます。エンドポイントは同期タイプによって異なります。
+
+```text Event Sync
+https://api-0X.moengage.com/v1/partner/antavo/events/?configName=<your-config-id>
+```
+
+```text User Sync
+https://api-0X.moengage.com/v1/partner/antavo/users/?configName=<your-config-id>
+```
+
+`api-0X` の `X` は、お使いの [MoEngage データセンター](/ja/user-guide/data/key-concepts/data-centers-in-moengage)の番号です。フィールドのリストは[ステップ 3](/ja/partner-guide/commerce-and-loyalty/loyalty/antavo#step-3-create-a-workflow-in-antavo) のために保管しておきます。
+
+## ステップ 2: Antavo で MoEngage を Trusted Site として追加する {#step-2-add-moengage-as-a-trusted-site-in-antavo}
+
+[Trusted Site](https://docs.antavo.com/docs/trusted-sites) は、ワークフローから呼び出せるように、MoEngage のエンドポイントとその認証を Antavo に保存します。MoEngage を Trusted Site として追加するには、次の手順を実行します。
+
+1. Antavo で、**Modules** \> **Manage modules** をクリックします。
+2. **Trusted Sites** を検索し、**Configure** をクリックします。
+
+   ![検索ボックスに Trusted Sites が入力され、Configure ボタンがある Antavo の Loyalty modules ページ](/images/antavo-trusted-sites-module.png)
+3. **Add new site** をクリックします。
+4. 次の詳細を入力します。
+
+   | フィールド | 値 |
+   | --- | --- |
+   | Name | サイトの名前 (たとえば MoEngage Event Forwarding)。ワークフローの **Site** リストにこの名前が表示されます。 |
+   | URL | [ステップ 1](/ja/partner-guide/commerce-and-loyalty/loyalty/antavo#step-1-get-your-antavo-endpoint-from-moengage) で取得したエンドポイント。 |
+   | Content type | **application/json** |
+   | Exclude Audience | オフのままにします。 |
+   | Authorization method | **basic** |
+   | Username | MoEngage の Workspace ID。 |
+   | Password | MoEngage の Data API Key。 |
+
+   ![URL、Content type、Exclude Audience、Authorization method、Username、Password のフィールドがある Antavo の Trusted Site フォーム](/images/antavo-trusted-site-form.png)
+5. **Async Webhook Performance Settings** で、次のように入力します。
+   - **Max requests per second (RPS)**: **500** 以下。詳細については、[レート制限](/ja/partner-guide/commerce-and-loyalty/loyalty/antavo#rate-limits)を参照してください。
+   - **Queue processing concurrency**: トラフィックに基づいて選択します。不明な場合は、Antavo の担当者にお問い合わせください。
+
+   ![Max requests per second (RPS) フィールドと Queue processing concurrency フィールドがある Antavo の Async Webhook Performance Settings セクション](/images/antavo-trusted-site-async.png)
+6. **Create** をクリックします。
+7. **Set active** をクリックします。
+
+新しいサイトは下書きとして保存され、ワークフローはアクティブなサイトのみを使用できます。非同期の設定を変更しない場合、Antavo は 1 秒あたり 4 リクエスト、同時実行数 1 を使用します。
+
+<Warning>
+  Data API Key はパスワードと同様に扱ってください。Trusted Site ページのスクリーンショットは共有しないでください。
+</Warning>
+
+## ステップ 3: Antavo でワークフローを作成する {#step-3-create-a-workflow-in-antavo}
+
+ワークフローは、トリガーが発火するたびに MoEngage に [Webhook message](https://docs.antavo.com/docs/actions) を送信します。ワークフローを作成するには、次の手順を実行します。
+
+1. Antavo で、**Workflows** をクリックします。
+2. **Create new general workflow** をクリックします。
+3. **Blank** をクリックし、**Next** をクリックします。
+
+   ![Workflows メニュー、Create new general workflow、Blank テンプレート、Next ボタンがある Antavo の Create a new workflow ページ](/images/antavo-create-workflow.png)
+4. **Workflow** ボックスに名前を入力します (たとえば MoEngage Event Forwarding - Send Events)。
+5. **Triggers** から、トリガーをキャンバスにドラッグします。
+   - **Event**: 選択したイベントのみを送信します。本番環境ではこのトリガーを使用します。
+   - **Any Event (for testing)**: すべてのイベントを送信します。このトリガーはテスト中のみ使用します。
+6. **Webhook message** アクションを追加し、トリガーをそのアクションに接続します。
+
+   ![Any Event トリガーが Webhook message アクションに接続され、保存ボタンと Set active ボタンがある Antavo のワークフローキャンバス](/images/antavo-workflow-canvas.png)
+7. **Webhook message** アクションをクリックし、次の詳細を入力します。
+
+   | フィールド | 値 |
+   | --- | --- |
+   | Site | **Static value** を選択してから、[ステップ 2](/ja/partner-guide/commerce-and-loyalty/loyalty/antavo#step-2-add-moengage-as-a-trusted-site-in-antavo) の Trusted Site を選択します。MoEngage の URL が入力されます。 |
+   | Method | **POST** |
+   | URL Path | 空のままにします。 |
+   | Fields | MoEngage サポートから提供されたマッピングのフィールドごとに 1 回 **Add** をクリックします。左側にフィールド名、右側にその値を入力します。値のボックスに `{` を入力すると、変数を選択できます。 |
+   | Headers | 空のままにします。認証は Trusted Site が処理します。 |
+   | Send async | トラフィックに基づいて選択します。不明な場合は、Antavo の担当者にお問い合わせください。 |
+   | Max response time (seconds) | デフォルトを使用する場合は空のままにします。 |
+   | Transport | そのままにします。 |
+
+   ![Site が Static value、Method が POST に設定され、Fields セクションがある Antavo の Webhook message ダイアログボックス](/images/antavo-webhook-message.png)
+
+   ![フィールド名とその変数値、Add ボタン、および Send async、Max response time、Transport の設定がある Webhook message ダイアログボックスの Fields セクション](/images/antavo-webhook-fields.png)
+8. 保存ボタンをクリックし、**Set active** をクリックします。
+
+次の表に、フィールドマッピングの例を示します。MoEngage サポートから提供されたフィールド名をそのまま使用してください。
+
+| フィールド名 | 値 |
+| --- | --- |
+| customer_id | `{customer._id}` |
+| first_name | `{customer.first_name}` |
+| last_name | `{customer.last_name}` |
+| email | `{customer.email}` |
+| phone | `{customer.phone}` |
+| points | `{customer.point_balance}` |
+| event_name | `{event.action}`。イベント同期のみ。 |
+| event_id | `{event._id}`。イベント同期のみ。 |
+| event_pts | `{event.points}`。イベント同期のみ。 |
+| event_time | `{event.timestamp}`。イベント同期のみ。 |
+
+<Warning>
+  フィールド名はマッピングと完全に一致している必要があります。フィールド名のスペルが間違っていたり、フィールド名が欠落していたりすると、その値は MoEngage に届きません。
+</Warning>
+
+## ステップ 4: MoEngage でデータを確認する {#step-4-check-the-data-in-moengage}
+
+データが MoEngage に届いていることを確認するには、次の手順を実行します。
+
+1. Antavo でイベントをトリガーします。たとえば、テスト顧客を作成するか、購入を記録します。
+2. Antavo でワークフローの **Log** ページと **Errors** ページを開き、Webhook が送信されて成功レスポンスを受け取ったことを確認します。
+3. MoEngage で **Segment** \> **Search Users** をクリックし、使用した顧客 ID を検索します。
+4. ユーザープロファイルを開きます。
+
+イベントがその属性とともにユーザーのアクティビティに表示され、名前やメールアドレスなどのプロファイルフィールドに新しい値が表示されます。詳細については、[ユーザープロファイル](/ja/user-guide/data/user-data/user-profile)を参照してください。
+
+## レート制限 {#rate-limits}
+
+プラットフォームの安定性を維持するため、MoEngage は Antavo データの取り込みを、ワークスペースあたり最大 1 秒あたり 500 リクエスト (RPS) に制限しています。ワークスペースがこの制限を超えると、MoEngage は HTTP `429 (Too Many Requests)` ステータスコードを返します。
+
+ペイロードサイズやその他の取り込み制限の詳細については、[パートナーデータ取り込みのレート制限](/ja/partner-guide/data-and-analytics/ingestion-rate-limits)を参照してください。
+
+## トラブルシューティング {#troubleshooting}
+
+| 問題 | 確認事項 |
+| --- | --- |
+| Antavo のログに Webhook がない | ワークフローがアクティブで、そのトリガーが発火したイベントと一致していること。 |
+| 401 または認証エラー | ユーザー名が Workspace ID、パスワードが Data API Key であり、余分なスペースがないこと。 |
+| Webhook は成功するが、MoEngage でユーザーまたはイベントが見つからない | フィールド名がマッピングと完全に一致し、`customer_id` に値があること。 |
+| イベントの時刻が間違って表示される | タイムスタンプの形式が、MoEngage がエンドポイント用に構成した形式と一致していること。 |
+| 429 エラーまたは遅延 | Trusted Site の RPS が 500 以下であること。 |
+
+問題が解決しない場合は、顧客 ID、イベントの時刻、Antavo のログのレスポンスを MoEngage サポートに送信してください。

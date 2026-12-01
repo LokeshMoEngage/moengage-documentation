@@ -1,0 +1,139 @@
+---
+title: "MoEngage Cordova SDK を CocoaPods から Swift Package Manager に移行する"
+sidebarTitle: "CocoaPods から SPM への移行"
+description: "cordova-ios 8 にアップグレードして、AppDelegate、通知拡張機能、CI スクリプトを含め、既存の MoEngage Cordova アプリケーションの iOS 側を CocoaPods から Swift Package Manager (SPM) に移行します。"
+keywords: ["cocoapods to spm", "cordova cocoapods migration", "cordova swift package manager", "cordova-ios 8", "cordova-moengage-core spm", "MoEngage-iOS-SDK", "MoEngageCordovaBridge", "MoEngageRichNotification", "apple-sdk", "duplicate symbols", "cocoapods read-only"]
+---
+
+このガイドでは、既存の MoEngage Cordova アプリケーションの iOS 側を CocoaPods から Swift Package Manager (SPM) に移行する方法について説明します。SPM のサポートは `cordova-moengage-core` [11.0.0](/ja/release-notes/sdks/cordova#18th-november-2026) から開始され、`cordova-ios` 8 が必要です。`cordova-ios` 8 以降では、MoEngage プラグインは SPM でインストールされます。`cordova-ios` 7 以前では引き続き CocoaPods でインストールされるため、移行とは `cordova-ios` 8 へのアップグレードのことです。
+
+このガイドの手順では、MoEngage 固有のタスク、つまり `AppDelegate` での初期化、プッシュ通知拡張機能のターゲット、およびビルドスクリプトについて説明します。Cordova 固有のアップグレード手順と破壊的変更については、Cordova のドキュメントの [cordova-ios 8.0.0 のリリース告知](https://cordova.apache.org/announcements/2025/11/23/cordova-ios-8.0.0.html)を参照してください。
+
+JavaScript コードとダッシュボードの構成は変更されません。
+
+## 移行の範囲 {#migration-scope}
+
+<Note>
+  CocoaPods レジストリは 2026 年 12 月 2 日に読み取り専用になり、MoEngage はその日まで新しい SDK バージョンを CocoaPods に公開します。この日以降、新しい MoEngage SDK バージョンは Swift Package Manager でのみ提供されます。MoEngage は、2026 年 12 月 2 日より前に移行を計画することを推奨しています。
+
+  `cordova-ios` 8 にアップグレードすると iOS プラットフォームが削除されて再追加されるため、`platforms/ios` ディレクトリが削除されます。`AppDelegate` のコードや通知拡張機能のターゲットなど、そのディレクトリで直接行ったネイティブの変更もすべて一緒に削除されます。
+</Note>
+
+## 始める前に {#before-you-begin}
+
+- Xcode 15 以降と Node.js 20.17 以降を使用します。これらは `cordova-ios` 8 の最小バージョンです。
+- `cordova-moengage-core` [11.0.0](/ja/release-notes/sdks/cordova#18th-november-2026) 以降を使用します。アプリケーションで Geofence プラグインを使用している場合は、`cordova-moengage-geofence` 4.0.0 以降を使用します。
+- アプリケーション内の他のすべてのプラグインが `cordova-ios` 8 をサポートしていることを確認します。
+- 通知サービス拡張機能やコンテンツ拡張機能など、MoEngage を使用している拡張機能ターゲットを確認します。
+- アップグレード後にネイティブコードと拡張機能ターゲットをコピーして戻せるように、`platforms/ios` ディレクトリを含め、プロジェクトをコミットまたはバックアップします。
+
+## ステップ 1: MoEngage プラグインをアップグレードする {#step-1-upgrade-the-moengage-plugins}
+
+MoEngage Core プラグインをアップグレードします。アプリケーションで Geofence プラグインを使用している場合は、それもアップグレードします。
+
+```bash Bash
+cordova plugin rm cordova-moengage-core
+cordova plugin add cordova-moengage-core@^11.0.0
+```
+
+```bash Bash
+cordova plugin rm cordova-moengage-geofence
+cordova plugin add cordova-moengage-geofence@^4.0.0
+```
+
+## ステップ 2: MoEngage のネイティブの変更を書き留める {#step-2-note-the-native-moengage-changes}
+
+iOS プラットフォームを削除する前に、`platforms/ios` ディレクトリ内の MoEngage に関するすべての変更を書き留めます。
+
+- `AppDelegate` 内の MoEngage の初期化コード。
+- `Podfile` で拡張機能ターゲット用に宣言されているすべての `MoEngage-iOS-SDK` の Pod。例:
+
+  ```ruby Podfile
+  target 'NotificationService' do
+    pod 'MoEngage-iOS-SDK/RichNotification'
+  end
+  ```
+
+- 各通知拡張機能ターゲットのソースファイルと設定。
+
+プラットフォームのアップグレードにより、これらのファイルは削除されます。同等のコードと Swift パッケージは、[ステップ 4](#step-4-update-the-appdelegate) と[ステップ 5](#step-5-update-the-push-notification-extensions) で追加します。`cordova-moengage-core` プラグインはメインアプリのターゲットに MoEngage iOS SDK を自動的に追加するため、メインアプリのターゲット用の Pod を置き換える必要はありません。
+
+## ステップ 3: cordova-ios 8 にアップグレードする {#step-3-upgrade-to-cordova-ios-8}
+
+プロジェクトのルートから、iOS プラットフォームを削除して `cordova-ios` 8 を追加します。
+
+```bash Bash
+cordova platform rm ios
+cordova platform add ios@8
+```
+
+プラットフォームが追加されると、`cordova-ios` は MoEngage プラグインを Swift パッケージとしてインストールします。プラグインの Swift パッケージは、お使いの `cordova-moengage-core` のバージョンが使用する `apple-sdk` (MoEngage-iOS-SDK) のバージョンを固定するため、メインアプリのターゲットに MoEngage iOS SDK を自分で追加する必要はありません。
+
+<Warning>
+  MoEngage SDK が CocoaPods と SPM の両方から追加されている場合、ビルドはシンボルの重複で失敗します。移行後は、`Podfile` やフックを通じて `MoEngage-iOS-SDK` の Pod を追加しないでください。
+</Warning>
+
+<Note>
+  `cordova-ios` 8 では、Xcode プロジェクトとビルドターゲットの名前は常に `App` です。プロジェクト名が `config.xml` 内の名前と一致することを前提としているフックやスクリプトは更新してください。
+</Note>
+
+## ステップ 4: AppDelegate を更新する {#step-4-update-the-appdelegate}
+
+`cordova-ios` 8 以降では、`AppDelegate` は Swift である必要があり、SDK は `MoEngageCordovaBridge` を通じて初期化します。`cordova-ios` 8 が生成する `AppDelegate` の `application(_:didFinishLaunchingWithOptions:)` に、MoEngage の初期化を追加します。
+
+```swift AppDelegate.swift wrap
+import MoEngageSDK
+import MoEngageCordovaPlugin
+
+let sdkConfig = MoEngageSDKConfig(appId: "YOUR_WORKSPACE_ID", dataCenter: .data_center_01)
+MoEngageCordovaBridge.shared.initializeDefaultInstance(sdkConfig: sdkConfig, launchOptions: launchOptions)
+```
+
+`dataCenter` には、ワークスペースのデータセンターを設定します。ファイルベースの初期化を含むすべての初期化方法については、[iOS SDK の初期化](/ja/developer-guide/cordova-sdk/sdk-integration/sdk-initialization/ios-sdk-initialization)を参照してください。以前の `AppDelegate` 初期化 API の置き換えについては、[Cordova SDK のリリースノート](/ja/release-notes/sdks/cordova#18th-november-2026)を参照してください。
+
+## ステップ 5: プッシュ通知拡張機能を更新する {#step-5-update-the-push-notification-extensions}
+
+このステップは、アプリケーションに MoEngage を使用する通知サービス拡張機能または通知コンテンツ拡張機能がある場合にのみ実行します。
+
+Xcode で拡張機能ターゲットを `App` プロジェクトに再度追加し、バックアップからそのソースファイルをコピーします。拡張機能ターゲットはプラグインの Swift パッケージに含まれないため、`MoEngageRichNotification` ライブラリを手動で追加します。
+
+1. [Cordova のリリースノート](/ja/release-notes/sdks/cordova)を開き、お使いの `cordova-moengage-core` のバージョンを見つけて、**Dependencies > iOS** に記載されている **MoEngage-iOS-SDK** のバージョンを書き留めます。
+2. Xcode で **File > Add Package Dependencies** を選択し、`https://github.com/moengage/apple-sdk.git` を入力して、**Dependency Rule** を、リリースノートのバージョンの **Exact Version** に設定します。
+3. プロダクトの画面で、**MoEngageRichNotification** を **App** ターゲットに設定し、その他のプロダクトは **None** のままにします。
+4. 通知サービス拡張機能のターゲットで **General > Frameworks and Libraries** を開き、**+** をクリックして **MoEngageRichNotification** を追加します。プッシュテンプレートを使用している場合は、コンテンツ拡張機能のターゲットにも同じ操作を行います。
+
+<Note>
+  今後 `cordova-moengage-core` をアップグレードするときは、Cordova のリリースノートを開いてアップグレード先のバージョンを見つけ、そのバージョンに記載されている MoEngage-iOS-SDK のバージョンを書き留めます。次に、Xcode で **Package Dependencies** を開いて **apple-sdk** を選択し、その **Exact Version** をそのバージョンに変更します。`apple-sdk` のバージョンが MoEngage-iOS-SDK のバージョンと一致しない場合、パッケージの解決は失敗します。
+</Note>
+
+拡張機能のコードは変更されません。通知拡張機能のセットアップについては、iOS SDK のドキュメントの[リッチプッシュ](/ja/developer-guide/ios-sdk/push/basic/ios-push-integration-tutorial)および[プッシュテンプレート](/ja/developer-guide/ios-sdk/push/optional/push-templates)を参照してください。
+
+## ステップ 6: ワークフローを更新する {#step-6-update-your-workflow}
+
+- CI とローカルのスクリプトから、MoEngage の Pod 用に追加したすべての `pod install` ステップを削除します。
+- すべてのビルド環境で `cordova-ios` 8 以降を使用します。`cordova-ios` 7 以前では、MoEngage プラグインは CocoaPods でインストールされます。
+
+## ステップ 7: 移行を確認する {#step-7-verify-the-migration}
+
+1. Xcode で **Product > Clean Build Folder** を選択します。
+2. アプリケーションをビルドして実行します。
+
+   ```bash Bash
+   cordova run ios
+   ```
+
+3. SDK の初期化ログに、アップグレード後の MoEngage SDK のバージョンが表示されることを確認します。
+4. **Product > Archive** を選択し、アーカイブが成功することを確認します。アーカイブビルドでは、リリースビルドで拡張機能ターゲットがテストされます。
+5. テストプッシュ通知を送信します。デバイスが通知を受信すること、SDK が通知のインプレッション (Notification Received イベント) をトラッキングすること、リッチコンテンツがレンダリングされることを確認します。アプリケーションで Geofence プラグインを使用している場合は、ジオフェンスの機能も確認します。
+
+## トラブルシューティング {#troubleshooting}
+
+| 問題 | 原因と修正方法 |
+| :-- | :-- |
+| シンボルの重複、または「Multiple commands produce」 | MoEngage が CocoaPods と SPM の両方から追加されています。`Podfile` またはフックを通じて `MoEngage-iOS-SDK` の Pod が追加されました。MoEngage の Pod を削除し、`Podfile.lock` と `Pods/` フォルダーを削除して、再ビルドします。 |
+| `apple-sdk` のバージョン競合でパッケージの解決が失敗する | 拡張機能用に追加した `apple-sdk` のバージョンが、お使いの `cordova-moengage-core` のバージョンが使用する MoEngage-iOS-SDK のバージョンと一致していません。この不一致は通常、プラグインのアップグレード後に発生します。[Cordova のリリースノート](/ja/release-notes/sdks/cordova)を開き、お使いの `cordova-moengage-core` のバージョンを見つけて、記載されている MoEngage-iOS-SDK のバージョンを書き留めます。次に、Xcode で **Package Dependencies** を開いて **apple-sdk** を選択し、その **Exact Version** をそのバージョンに設定します。 |
+| MoEngage プラグインが引き続き CocoaPods でインストールされる | iOS プラットフォームが `cordova-ios` 7 以前であるか、`cordova-moengage-core` が 11.0.0 より前のバージョンです。[ステップ 1](#step-1-upgrade-the-moengage-plugins) と[ステップ 3](#step-3-upgrade-to-cordova-ios-8) をもう一度実行します。 |
+| `AppDelegate` で No such module `MoEngageCordovaPlugin` | MoEngage プラグインが Swift パッケージとしてインストールされていません。iOS プラットフォームが `cordova-ios` 8 で、`cordova-moengage-core` が 11.0.0 以降であることを確認してから、`cordova prepare ios` を実行します。 |
+| リッチメディアがレンダリングされない、または DEBUG ビルドでリッチプッシュ時にアプリがクラッシュする | 拡張機能ターゲットまたは App ターゲットに `MoEngageRichNotification` がありません。[ステップ 5](#step-5-update-the-push-notification-extensions) の説明に従って、両方のターゲットにライブラリを追加します。 |
+| 拡張機能ターゲットで **+** をクリックしても `MoEngageRichNotification` が表示されない | `apple-sdk` パッケージがプロジェクトに追加されていません。[ステップ 5](#step-5-update-the-push-notification-extensions) の説明に従って、Cordova のリリースノートに記載された正確なバージョンで `apple-sdk` パッケージを追加します。 |
+| 通知は届くが、画像やテンプレートが表示されない | `MoEngageRichNotification` が App ターゲットにリンクされていません。**App** ターゲットを選択し、**General > Frameworks, Libraries, and Embedded Content** を開いて **+** をクリックし、**MoEngageRichNotification** を追加して再ビルドします。 |

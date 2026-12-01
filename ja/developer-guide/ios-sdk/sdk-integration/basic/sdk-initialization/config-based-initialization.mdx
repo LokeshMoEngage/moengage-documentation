@@ -1,0 +1,76 @@
+---
+title: "Config ベースの初期化"
+sidebarTitle: "Config ベースの初期化 (推奨)"
+description: "アプリの Info.plist 内の MoEngage ディクショナリから MoEngage iOS SDK を構成して、SDK を初期化します。"
+keywords: "Info.plist, MoEngage dictionary, WorkspaceId, config generator, initializeDefaultInstance, plist configuration"
+---
+
+## 概要 {#overview}
+
+Config ベースの初期化では、MoEngage の構成をアプリターゲットの `Info.plist` 内の `MoEngage` ディクショナリに保持します。MoEngage config generator でディクショナリを生成し、SDK はそこから初期化されます。
+
+## 前提条件 {#prerequisites}
+
+- MoEngage iOS SDK 10.03.2 以降。[SDK 統合](/ja/developer-guide/ios-sdk/sdk-integration/basic/sdk-integration)を参照してください。
+- MoEngage ダッシュボードの **Settings > Account > General Settings** で確認できる Workspace ID。
+- お使いのデータセンター。[データセンター](/ja/developer-guide/ios-sdk/sdk-integration/basic/data-center)を参照してください。
+
+## 構成を生成する {#generate-the-configuration}
+
+<Steps>
+  <Step title="プラットフォームを選択する">
+    [MoEngage config generator](https://app-cdn.moengage.com/sdk/integration/initialization/index.html) に移動し、**iOS** を選択してから **Continue** を選択します。
+  </Step>
+  <Step title="機能を選択する">
+    アプリに必要なモジュールを選択してから、**Continue** を選択します。
+  </Step>
+  <Step title="値を設定する">
+    値を入力します。
+  </Step>
+  <Step title="構成を生成する">
+    **Generate the code** を選択します。ジェネレーターは、パッケージを **Dependencies** に、構成を **Config File** に一覧表示します。**Copy** を選択します。
+  </Step>
+</Steps>
+
+**Dependencies** に記載されているパッケージプロダクトを、同じセクションに記載されているターゲットに対して、Swift Package Manager または CocoaPods で追加します。
+
+## Info.plist に構成を追加する {#add-the-configuration-to-info-plist}
+
+<Steps>
+  <Step title="Info.plist を開く">
+    アプリターゲットの `Info.plist` を開きます。Xcode 13 以降で作成したアプリには、ターゲットがビルド時に生成するため、`Info.plist` ファイルがないことがよくあります。その場合は、ターゲットの **Info** タブの **Custom iOS Target Properties** にディクショナリを追加すると、Xcode がファイルを作成します。
+  </Step>
+  <Step title="MoEngage ディクショナリを追加する">
+    **Dictionary** 型の `MoEngage` という名前のトップレベルキーを追加し、その中に生成されたキーを追加します。
+  </Step>
+</Steps>
+
+<Warning>
+  値が変更されたときや別のモジュールを導入したときは、必ず config generator に戻り、ディクショナリを新しい出力で置き換えてください。SDK はキー名を完全一致で照合し、認識できないキーはビルド時や実行時の警告なしに無視します。そのため、手入力したキーではデフォルト値がそのまま残り、SDK は意図しない構成で動作します。
+</Warning>
+
+## テスト環境とライブ環境 {#test-and-live-environments}
+
+TEST 環境は開発とテストに使用します。LIVE 環境では、本番のユーザーベースに対してキャンペーンを実行します。2 つの環境は[ダッシュボードで切り替えます](/ja/user-guide/getting-started/initial-setup/dashboard-overview#live-and-test-environments)。
+
+ジェネレーターの **MoEngage Environment** フィールドで環境を選択します。
+
+| MoEngage Environment | 動作 |
+| :-- | :-- |
+| **Default** | デバッグビルドは TEST に、リリースビルドは LIVE にトラッキングします。 |
+| **Test** | すべてのビルドが TEST にトラッキングします。 |
+| **Live** | すべてのビルドが LIVE にトラッキングします。 |
+
+<Warning>
+  出荷前に、解決された環境を確認してください。ビルドと環境が一致しない場合、プッシュ配信時に **Bad Device Token** エラーが返されます。
+</Warning>
+
+### ビルド構成を設定する {#set-the-build-configuration}
+
+アーカイブせずに Xcode からアプリを実行する場合は、**Edit Scheme** でアプリターゲットの **Run** モードのビルド構成が、デフォルトの **Debug** に設定されていることを確認します。これにより、SDK は TEST 環境でデータをトラッキングします。
+
+![Run モードのビルド構成が Debug に設定された Xcode の Edit Scheme ダイアログ](/images/sdkini3.png)
+
+**Edit Scheme** の **Archive** セクションでは、ビルド構成はデフォルトで **Release** になります。開発ビルドの場合は、エクスポートする前に **App Target > Edit Scheme > Archive > Build Configuration** に移動して **Debug** を選択します。
+
+![Archive のビルド構成を選択する Xcode の Edit Scheme ダイアログ](/images/sdkini4.png)

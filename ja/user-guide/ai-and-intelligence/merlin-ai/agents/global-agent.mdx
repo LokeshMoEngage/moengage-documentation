@@ -1,0 +1,136 @@
+---
+title: "Global Agent"
+description: "Merlin AI の Global Agent が行うこと、エージェントが対象とする作業のカテゴリ、および適用される制限事項とベストプラクティスについて説明します。"
+keywords: "global agent, Merlin AI, AI agent for marketers, agent capabilities, agent use cases, agent limitations, agent best practices, retention analysis, campaign drafts, Early Access"
+---
+
+Global Agent は、MoEngage が構築および保守する Merlin AI エージェントです。Global Agent はプラットフォーム全体に対応する 1 つの共有エージェントで、ワークスペースのすべてのユーザーが使用でき、最初のタスクの前に構成は必要ありません。
+
+Global Agent は、望む結果を平易な言葉で説明したものを受け付けます。その説明から、Global Agent は読み取る MoEngage のデータを選択し、実行するツールを選んで、出力を生成します。Global Agent が実行する各タスクの対象は、お客様自身のワークスペースのキャンペーン、セグメント、コンテンツ、分析に限定されます。
+
+この記事では、Global Agent が処理する作業、Global Agent がタスクを処理する方法、および Global Agent 固有の制限事項とベストプラクティスについて説明します。
+
+<Note>
+ Global Agent は早期アクセス機能です。アクセスをリクエストする方法については、[機能の有効化](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/agent-permissions-and-security#feature-enablement)を参照してください。
+</Note>
+
+<Info>
+ Global Agent は、ハブ、タスクリスト、トランスクリプト、出力ファイル、ワークスペースメモリを Custom Agents と共有しています。これらの共通の手順については、[Merlin AI Agents ホーム](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/merlin-ai-agents-home)および[エージェントタスクの実行と管理](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/run-and-manage-agent-tasks)を参照してください。2 種類のエージェントの比較については、[エージェントの種類](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/merlin-ai-agents-home#agent-families)を参照してください。
+</Info>
+
+## 機能とユースケース {#capabilities-and-use-cases}
+
+Global Agent は、ダッシュボードの複数の画面にまたがる作業や、まだ繰り返し可能なプロセスとして形にしている途中の作業に適しています。
+
+- **オーディエンスとセグメンテーション:** ターゲティングに関する質問を保存済みのセグメントに変換し、セグメントのサイズと到達可能性をレポートします。キャンペーンを確定する前に、条件に一致するユーザーの数を確認し、サイズが計画に合えばセグメントを保存できます。
+- **キャンペーンの作成:** 1 回限り、定期、イベントトリガー、ビジネスイベントトリガーのプッシュおよびメールの下書きを、A/B バリエーションやロケールを含めて作成します。オーディエンス、チャネル、メッセージを説明し、キャンペーンビルダーで下書きを確認できます。
+- **コンテンツとクリエイティブ:** パーソナライズされたコピー、メールの HTML、フォールバック付きの Jinja トークン、ロケール、コンテンツブロックを作成します。ハウススタイルでプッシュのコピーを作成したり、送信先のすべてのロケールで同じメッセージを作成したりできます。
+- **品質管理:** キャンペーン、下書き、または Flow を監査し、「送信可」「修正後に送信可」「送信不可」のいずれかの判定を返します。キャンペーンを送信する前に、オーディエンス、リンク、ロケールの整合性、配信設定を確認できます。
+- **キャンペーンの検索とレポート:** チャネルをまたいでキャンペーンを見つけ、特定の期間、期間ごとの比較、または繰り返し可能なダイジェストについてレポートします。先週のプッシュとメールの結果を前週と比較して取得し、キャンペーンレポートを 1 つずつ見る代わりに、1 つの返信で数値を確認できます。
+- **分析と診断:** 行動、ファネル、リテンション、ユーザーの分析を実行します。送信後に開封率が低下した理由を尋ねると、エージェントは送信からインプレッション、クリック、コンバージョンへとファネルを順にたどり、数値が変化した箇所をレポートします。
+- **Flows:** Flow の構造を読み取り、トリップ数、エンゲージ群とコントロール群の比較、コンバージョンをレポートします。Flow を変更する前に、ライブ中の Flow のパフォーマンスを確認できます。
+
+最初のタスクを開始するには、[タスクを開始する](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/merlin-ai-agents-home#start-a-task)を参照してください。
+
+## Global Agent の仕組み {#how-the-global-agent-works}
+
+各タスクは同じサイクルに従います。同じタスクで別のメッセージを送信すると、サイクルが繰り返されます。
+
+```mermaid
+flowchart LR
+    A["結果を<br/>説明する"] --> B["エージェントが<br/>ツールを選択する"]
+    B --> C["エージェントが<br/>ライブデータを読み取る"]
+    C --> D["返信、下書き、<br/>またはファイル"]
+    D -->|同じタスクで絞り込む| A
+```
+
+1. **結果を説明します。** 望む内容、期間、および関係するチャネルやキャンペーンを伝えます。
+2. **エージェントがツールを選択します。** エージェントはリクエストを読み取り、どの MoEngage データをクエリするかを決定するため、機能やレポートの種類を選ぶのではなく、結果を説明するだけで済みます。
+3. **エージェントがライブデータを読み取ります。** エージェントは、尋ねられた時点でキャンペーンのステータス、オーディエンスの数、パフォーマンスの数値を調べるため、返信にはワークスペースの現在の状態が反映されます。
+4. **エージェントが成果物を返します。** タスク内の返信、ビルダー内のキャンペーンの下書き、またはタスクからダウンロードするファイルです。
+
+<Frame>
+  <img alt="コンポーザーのエージェントピッカーが開かれ、Global agent とタスクの作業モードが選択されている Merlin AI Agents ハブ" src="/images/globalagents.gif" />
+</Frame>
+
+## 例: Day 1 リテンションの改善 {#example-improving-day-1-retention}
+
+次のウォークスルーでは、1 つの Global Agent のタスクが 4 回のやり取りを通じてどのように展開するかを示します。値は例示です。
+
+| ターン | 尋ねる内容 | エージェントが行うこと | 得られるもの |
+| :--- | :--- | :--- | :--- |
+| 1 | 「過去 15 日間のユーザーリテンションを分析して。」 | 期間全体でリテンション分析を実行し、数値を日ごとに分類する | 期間のリテンションカーブと、各日の離脱 |
+| 2 | 「なぜ Day 1 のリテンションが 6.5% しかないの?」 | Day 1 に戻ってきたユーザーと戻ってこなかったユーザーを、オンボーディングのステップ、最初のセッションでのアクティビティ、チャネルの到達可能性について比較する | 2 つのグループが分かれるポイントと、各ポイントの根拠となる数値 |
+| 3 | 「目標はどのくらいにすべきで、何が数値を動かす?」 | オンボーディングの完了やプッシュのオプトインなど、Day 1 リテンションに影響するレバーを示し、どの目標を目指すかを尋ねる | 目標の選択肢と、アプリに合わせてランク付けされたレバー |
+| 4 | 「オンボーディングのレバーを実行できる作業に落とし込んで。」 | 選んだ目標から逆算してギャップを埋める変更を導き出し、セグメントを構築して、途中で止まっているユーザー向けのプッシュの下書きを作成する | 行うべき変更、保存済みのセグメント、キャンペーンビルダーで開くキャンペーンの下書き |
+
+<Frame>
+  <img alt="User retention analysis, last 15 days という名前の Global Agent のタスク。Day 1 が 6.5% のリテンション表、その下の診断、エージェントが提示する目標の選択肢が表示されている" src="/images/examplescenario.gif" />
+</Frame>
+
+各ターンは前のターンに基づいているため、背景を言い直すのではなく、質問を絞り込んでいくことができます。
+
+## 制限事項 {#limitations}
+
+次の制限は Global Agent 固有のものです。
+
+- **スケジュール実行はできません。** Global Agent のタスクは常に **Manual (Live)** です。定期的なスケジュールでジョブを実行するには、代わりに Custom Agent を構築します。[トリガーを設定する](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents#set-a-trigger)を参照してください。
+- **テスト実行はできません。** Global Agent はライブタスクのみを実行するため、すべてのタスクが実際のワークスペースデータを読み書きします。
+- **構成はできません。** Global Agent の指示を変更したり、ツールセットを制限したりすることはできません。Global Agent は、MoEngage がワークスペースで有効にしているツールを持ちます。
+- **タスクの開始後はモードが固定されます。** 同じ作業を別のモードで実行するには、新しいタスクを開始します。[モードを選択する](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/run-and-manage-agent-tasks#choose-a-mode)を参照してください。
+- **委任はできません。** Global Agent はサブエージェントに作業を委任しません。[マルチエージェントワークフローの構築](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/build-multi-agent-workflows)を参照してください。
+- **Flow の作成は Flow ビルダーで行います。** Global Agent は Flow の構造を読み取り、Flow のパフォーマンスをレポートしますが、Flow を構築することはありません。
+
+## ベストプラクティス {#best-practices}
+
+- **結果、期間、および関係するチャネルやキャンペーンを伝える。** Global Agent は説明に基づいて自分でツールを選択するため、最初のメッセージの詳細が結果を左右します。不足している詳細があれば、エージェントが尋ねます。
+- **意思決定の根拠となる数値は確認する。** エージェントは、カウントと率をコードで計算し、返信を送信する前に下書きの返信をそれらの数値と照合するよう指示されています。このチェックにより誤った数値は減りますが、なくなるわけではありません。
+- **最初からやり直すのではなく、同じタスク内で絞り込む。** エージェントはタスク内の以前のメッセージと結果をすべて保持しているため、フォローアップの質問は以前の返信に基づいて行われます。
+- **公開する前に、キャンペーンビルダーで下書きを確認する。** Global Agent はキャンペーンを下書きとして準備し、公開しないよう指示されています。[お客様が行う手順](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/agent-permissions-and-security#steps-that-stay-with-you)を参照してください。
+- **生成されたクリエイティブは慎重に承認する。** 承認すると画像がワークスペースのライブラリに公開されます。これはお客様が行う手順です。[お客様が行う手順](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/agent-permissions-and-security#steps-that-stay-with-you)を参照してください。
+
+## FAQ {#faqs}
+
+<AccordionGroup>
+  <Accordion title="エージェントリストに Global Agent が表示されないのはなぜですか?">
+    Global Agent は、MoEngage がワークスペースごとに順次有効にしている早期アクセス機能です。[機能の有効化](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/agent-permissions-and-security#feature-enablement)を参照してください。
+  </Accordion>
+
+  <Accordion title="最初のタスクの前に何か構成する必要がありますか?">
+    いいえ。Global Agent は、ワークスペースがアクセスできるようになればすぐに使用できます。コンポーザーで **Global agent** を選択し、望む結果を説明してください。固定の指示、固定のツールセット、またはスケジュールが必要な場合は、代わりに Custom Agent を構築します。
+  </Accordion>
+
+  <Accordion title="Global Agent はキャンペーンを公開できますか?">
+    いいえ。エージェントはキャンペーンを下書きとして準備し、公開しないよう指示されています。公開は、標準の MoEngage キャンペーンビルダーでお客様が行う手順です。
+  </Accordion>
+
+  <Accordion title="Global Agent をスケジュールに従って実行できますか?">
+    いいえ。代わりに Custom Agent を構築し、トリガーを設定してください。[制限事項](#limitations)を参照してください。
+  </Accordion>
+
+  <Accordion title="Global Agent が使用するツールを制限できますか?">
+    いいえ。Global Agent は MoEngage がワークスペースで有効にしているツールを持ち、そのツールセットは構成できません。エージェントのツールを自分で管理するには、Custom Agent を構築してツールを割り当てます。[ツールを割り当てる](/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents#assign-tools)を参照してください。
+  </Accordion>
+
+  <Accordion title="エージェントがレポートする数値は信頼できますか?">
+    意思決定の根拠となる数値は確認してください。エージェント自身の精度チェックにより誤った数値は減りますが、なくなるわけではありません。[ベストプラクティス](#best-practices)を参照してください。
+  </Accordion>
+
+  <Accordion title="Global Agent は Flow を構築できますか?">
+    いいえ。Global Agent は Flow を作成するのではなく、Flow についてレポートします。[制限事項](#limitations)を参照してください。
+  </Accordion>
+</AccordionGroup>
+
+## 次のステップ {#next-steps}
+
+<CardGroup cols={3}>
+  <Card title="最初のタスクを実行する" icon="play" href="/ja/user-guide/ai-and-intelligence/merlin-ai/agents/merlin-ai-agents-home#start-a-task">
+    コンポーザーを開いて Global Agent を選択し、モードを選んで最初のメッセージを送信します。
+  </Card>
+  <Card title="実行中のタスクを追跡する" icon="list-check" href="/ja/user-guide/ai-and-intelligence/merlin-ai/agents/run-and-manage-agent-tasks">
+    実行を監視し、トランスクリプトを読み、出力ファイルを確認して、エージェントメモリを理解します。
+  </Card>
+  <Card title="Custom Agent を構築する" icon="wrench" href="/ja/user-guide/ai-and-intelligence/merlin-ai/agents/custom-agents">
+    繰り返し行う作業を、独自の指示、ツール、スケジュールを持つエージェントにします。
+  </Card>
+</CardGroup>
