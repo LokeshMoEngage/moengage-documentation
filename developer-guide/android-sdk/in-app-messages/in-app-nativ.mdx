@@ -13,7 +13,7 @@ In-App NATIV Campaigns target your users by showing a message while the user is 
   style={{ width:"45%" }}
 />
 
-# Prerequisites
+## Prerequisites
 
 Add the following dependencies to your `app/build.gradle` before integrating in-apps:
 
@@ -44,7 +44,7 @@ Note: Version numbers are not required for these dependencies; the BOM automatic
   ```
 </Accordion>
 
-## Applications That Already Use Glide
+### Applications That Already Use Glide
 
 Gradle resolves a single Glide version for your application: the higher of your application's version and the version the SDK uses.
 
@@ -73,7 +73,7 @@ kapt("com.github.bumptech.glide:compiler:5.0.7")
 
 No additional ProGuard rules are required for Glide.
 
-# Display InApp
+## Display InApp
 
 <Note>
   MoEngage refreshes the list of eligible In-App campaigns via a meta API call. During an active session, the list refreshes when the app returns from the background to the foreground (at most once every 15 minutes), and immediately when a new session starts or the app is killed and relaunched.
@@ -93,7 +93,7 @@ MoEInAppHelper.getInstance().showInApp(context);
 
 </CodeGroup>
 
-# Display Nudges
+## Display Nudges
 
 Starting with version \*\*7.0.0,\*\*MoEngage InApp SDK supports displaying Non-Intrusive nudges. 
 
@@ -111,7 +111,7 @@ MoEInAppHelper.getInstance().showNudge(context);
 
 </CodeGroup>
 
-# Handling Configuration change
+## Handling Configuration change
 
 Starting SDK version **11.4.00,** in-apps are supported in both portrait and landscape modes. SDK internally handles in-app display on orientation change when the activity restart is handled by the system.
 
@@ -136,11 +136,11 @@ override fun onConfigurationChanged(newConfig: Configuration) {
 
 </CodeGroup>
 
-# Contextual InApp
+## Contextual InApp
 
 You can restrict the in-apps based on the user's context in the application, apart from restricting InApp campaigns on a specific screen/activity. To set the user's context in the application, use [_setInAppContext()_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/set-in-app-context.html) API, as shown below.
 
-## Set Context
+### Set Context
 
 Call the below method in the _onStart()_ of your _Activity_ or _Fragment_ before calling _showInApp()._
 
@@ -163,7 +163,7 @@ MoEInAppHelper.getInstance().setInAppContext(inAppContext);
 
 The context is not the same context as [Android Context](https://developer.android.com/reference/android/content/Context?hl=en).  This user's context in the application flow.
 
-## Reset Context
+### Reset Context
 
 Once the user is moving out of the context, use the [_restInAppContext()_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/reset-in-app-context.html) API to reset/clear the existing context.
 
@@ -275,11 +275,51 @@ public class MyCustomFragment extends Fragment {
 
 </CodeGroup>
 
-# WebView Customization
+## AndroidX WebKit for HTML In-Apps
+
+From In-App SDK version [**11.3.0**](/release-notes/sdks/android#16th-november-2026), HTML In-App campaigns use [AndroidX WebKit](https://developer.android.com/jetpack/androidx/releases/webkit) when it is present in the application. AndroidX WebKit provides faster WebView startup and a more secure channel for loading campaign content.
+
+<Note>
+The AndroidX WebKit dependency is optional. If the AndroidX WebKit is not added, or its version is lower than `1.16.0`, HTML In-Apps continue to render through the default WebView path. On devices running Android versions earlier than 7.0 (API 24), HTML In-Apps always render through the default WebView path, irrespective of the AndroidX WebKit dependency.
+</Note>
+
+### Add AndroidX WebKit
+
+Add AndroidX WebKit to your application alongside the In-App module. Version `1.16.0` or higher is required; `1.17.1` is recommended.
+
+```kotlin build.gradle.kts wrap
+dependencies {
+    implementation(platform("com.moengage:android-bom:<bomVersion>"))
+
+    implementation("com.moengage:inapp")
+    implementation("androidx.webkit:webkit:1.17.1")
+}
+```
+
+Refer to the [Android SDK release notes](/release-notes/sdks/android) for the current BOM version.
+
+### Applications With minSdk 23
+
+AndroidX WebKit requires `minSdk 24`. If your application's `minSdk` is 23, add the following override to `AndroidManifest.xml`. The SDK only uses AndroidX WebKit on Android 7.0 (API 24) and above.
+
+```xml AndroidManifest.xml wrap
+<manifest xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-sdk tools:overrideLibrary="androidx.webkit" />
+
+</manifest>
+```
+
+## WebView Customization
 
 Starting with In-App SDK version **9.6.0**, the SDK supports customizing the underlying WebView used to render HTML In-App messages. This allows for modifying the WebView settings, adding custom JavaScript interfaces, and implementing other configurations to the WebView used to render HTML In-Apps.
 
 To customize the WebView, you must invoke the `MoEInAppHelper.getInstance().setInAppWebViewCustomizer()` API. Any custom settings defined using this API will override the default MoEngage In-App WebView settings.
+
+<Note>
+  - The SDK adds a web message listener named `moengageBridge` to the In-App WebView. Do not register a web message listener with this name inside `setInAppWebViewCustomizer()`.
+  - If a custom WebViewClient is set in `setInAppWebViewCustomizer()`, HTML In-Apps render through the default WebView path.
+</Note>
 
 <CodeGroup>
 
@@ -307,11 +347,11 @@ MoEInAppHelper.getInstance().setInAppWebViewCustomizer(
 
 </CodeGroup>
 
-# Self-Handled InApps
+## Self-Handled InApps
 
 Self-handled In-Apps are messages that the SDK delivers to the application, and the application builds the UI using the SDK's delivered payload.
 
-## Single Self-Handled InApps
+### Single Self-Handled InApps
 
 To get the self-handled in-app, use the below API.
 
@@ -333,13 +373,13 @@ The **listener** is an instance of [_SelfHandledAvailableListener._](https://moe
 This method should be called in the _onResume()_ of your Fragment or _onStart()_ of your activity.\
 The above method is asynchronous and does not return the payload immediately, once the payload is available [_onSelfHandledAvailable(), the listener callback_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-self-handled-available-listener/on-self-handled-available.html) would be called with the payload.
 
-### Event-Triggered Self Handled InApps
+#### Event-Triggered Self Handled InApps
 
 To get a callback for an event triggered, implement _SelfHandledAvailableListener_ and register for a listener using [_MoEInAppHelper.getInstance().setSelfHandledListener()_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/set-self-handled-listener.html). SDK will notify the registered listener once the campaign is available.
 
 We recommend registering this listener in the _onCreate()_ of the _Application_ class if the trigger event can happen on multiple screens.
 
-## Multiple Self-Handled InApps
+### Multiple Self-Handled InApps
 
 <Info>
   - This feature requires a minimum catalog version **4.5.0**
@@ -366,15 +406,15 @@ The _listener_ is an instance of [_SelfHandledCampaignsAvailableListener_](https
 This method should be called in the _onResume()_ of your Fragment or _onStart()_ of your activity.\
 The above method is asynchronous and does not return the payload immediately, once the payload is available [_onCampaignsAvailable() callback_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-self-handled-campaigns-available-listener/on-campaigns-available.html) of the listener would be called with the payload.
 
-### Tracking Statistics for Multiple Self-Handled In-Apps
+#### Tracking Statistics for Multiple Self-Handled In-Apps
 
 The _onCampaignsAvailable()_ callback method returns [_SelfHandledCampaignsData_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.model/-self-handled-campaigns-data/index.html), which contains a list of [_SelfHandledCampaignData_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.model/-self-handled-campaign-data/index.html) objects. The statistics for each _SelfHandledCampaignData_ object must be tracked individually below APIs.
 
-### Fetching Contextual Multiple Self-Handled InApps
+#### Fetching Contextual Multiple Self-Handled InApps
 
 To fetch contextual multiple self-handled inapps, set the inapp contexts using [_setInAppContext()_](https://www.moengage.com/docs/developer-guide/android-sdk/in-app-messages/in-app-nativ#set-context) before calling \*[getSelfHandledInApps()](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/get-self-handled-in-app.html).\*This will return a list of contextual and non-contextual inapps(in the order of campaign priority set at the time of campaign creation).
 
-### Campaign Selection Logic
+#### Campaign Selection Logic
 
 - **Default Limit**: By default, only 5 campaigns will be fetched.
 - **Priority-Based Selection**: Campaigns are delivered based on their priority and last updated time. It checks for priority first and then checks the last updated time on conflicting priorities
@@ -395,7 +435,7 @@ Following campaigns will be delivered in this order: [Campaign 4, Campaign 1, Ca
 3. For campaigns with same priority, sort by most recent update timestamp
 4. Return top 5 campaigns
 
-#### **Best Practices for Campaign Organization for multiple self handled campaigns**
+##### **Best Practices for Campaign Organization for multiple self handled campaigns**
 
 For optimal performance across multiple contexts on a single page, organize your campaigns like this:
 
@@ -407,7 +447,7 @@ This ensures each context has relevant campaigns without hitting the 5-campaign 
 
 Also, make sure that you set the priority of the campaigns you want to fetch accordingly, because the method will fetch all self-handled campaigns regardless of whether they are context-based or not.
 
-## Tracking Statistics for Self-Handled In-Apps
+### Tracking Statistics for Self-Handled In-Apps
 
 The application must notify MoEngage SDK whenever the In-App messages are displayed, clicked on, or dismissed, as the application controls these actions. The following methods are called to notify the SDK. The data object [_SelfHandledCampaignData_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.model/-self-handled-campaign-data/index.html) provided to the application in the callback for self-handled in-app should be passed as a parameter to the following APIs.
 
@@ -436,17 +476,17 @@ MoEInAppHelper.getInstance().selfHandledDismissed(context, data);
 
 For more information, refer to the [API documentation](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/index.html#-59857046%2FFunctions%2F434681417).
 
-# In-Apps Callback
+## In-Apps Callback
 
-## Lifecycle callback
+### Lifecycle callback
 
 To get callbacks whenever an InApp campaign is shown or dismissed, implement the [_InAppLifeCycleListener_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-in-app-life-cycle-listener/index.html) and register for the callbacks using [_MoEInAppHelper.getInstance().addInAppLifeCycleListener()_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/add-in-app-life-cycle-listener.html).
 
-## Click Callback
+### Click Callback
 
 To handle user navigation or custom action, SDK provides a callback whenever an in-app widget is clicked with either Navigation or Custom action. To get callbacks implement the [_OnClickActionListener_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-on-click-action-listener/index.html) interface and register for the callbacks using [_MoEInAppHelper.getInstance().setClickActionListener()_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/set-click-action-listener.html).
 
-# Blocking InApps on Screens
+## Blocking InApps on Screens
 
 Additionally, you can block in-app on a specific screen or handle the status bar visibility using the [InAppConfig](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.config/index.html) object and pass it to the SDK using the [MoEngage.Builder](https://moengage.github.io/android-api-reference/core/com.moengage.core/-mo-engage/-builder/index.html) object. Use the [configureInApps()](https://moengage.github.io/android-api-reference/core/com.moengage.core/-mo-engage/-builder/configure-in-apps.html) API to pass on the configuration to the SDK.
 
@@ -477,11 +517,11 @@ MoEngage.initialiseDefaultInstance(builder.build());
 
 </CodeGroup>
 
-# Testing In-App
+## Testing In-App
 
 Refer to this [link](https://www.moengage.com/docs/user-guide/campaigns-and-channels/in-app-message/create/test-your-in-app-campaign) to read more about how to create and test in-apps.
 
-# FAQs
+## FAQs
 
 <Accordion title="Why doesn't <input type='file'> or camera/gallery upload work in HTML In-Apps on Android?">
   - For In-App SDK version 9.6.0 and above, refer to the [WebView Customization](https://www.moengage.com/docs/developer-guide/android-sdk/in-app-messages/in-app-nativ#webview-customization).
