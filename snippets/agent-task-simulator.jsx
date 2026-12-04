@@ -24,7 +24,7 @@ export const AgentTaskSimulator = () => {
     },
     {
       key: "retention",
-      agent: "Global Agent",
+      agent: "Merlin",
       chip: "Analyze user retention",
       prompt: "Analyze user retention over the last 15 days.",
       steps: [
@@ -36,7 +36,7 @@ export const AgentTaskSimulator = () => {
     },
     {
       key: "overlap",
-      agent: "Global Agent",
+      agent: "Merlin",
       chip: "Export a segment overlap",
       prompt: "Export the segment overlap to a spreadsheet and email it to me with a one-paragraph summary.",
       steps: [
