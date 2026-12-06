@@ -34,22 +34,24 @@ Even if you already have an S3 bucket, we recommend creating a new bucket specif
 
 ### Step 2: Add an Export on the App Marketplace
 
-After you [connect your S3 bucket in the App Marketplace](/partner-guide/data-and-analytics/cloud-storage/amazon-s3#step-4-connect-amazon-s3-on-the-app-marketplace), open the **Amazon S3** page. Under the **Setup exports to S3** section, click **\+ Add export** to open the **Export details** panel.
+After you [connect your S3 bucket in the App Marketplace](/partner-guide/data-and-analytics/cloud-storage/amazon-s3#step-4-connect-amazon-s3-on-the-app-marketplace), open the **Amazon S3** page. Under the **Setup exports to S3 Buckets** section, click **Add export** to open the **Export details** panel.
 
 1. Configure the export by using the following parameters:
    | Field | Required | Description |
    | --- | --- | --- |
    | **Export name** | Yes | Type a unique and identifiable name for the export (for example, `File-exports2`). |
    | **S3 connection** | Yes | Select a saved connection from the dropdown list. If the connection uses the IAM policy authentication method, configure an IAM policy in your AWS account first. MoEngage uses this permission to deliver files to your S3 bucket during exports. For more information, see [Set Up Authentication](/partner-guide/data-and-analytics/cloud-storage/amazon-s3#step-1-set-up-authentication). |
-   | **Folder path** | Yes | Type the path to the target folder where MoEngage must export your files. Do not begin or end the string with a slash.  <br />Select the **Export all files in one folder** check box to write every export to a single folder instead of date-partitioned subfolders. The resolved file path is rendered live below the field so that you can confirm the destination before saving. The format depends on whether you selected the check box: <ul><li>**Single folder (check box selected):** `s3://<your-bucket-name>/[<folder_path>]/<connection_name>/event_exports_<file_tag>.json.gz`</li><li>**Date-partitioned (check box cleared):** `s3://<your-bucket-name>/[<folder_path>_]<connection_name>/export_day=YYYY-MM-DD/event_exports_<UNIQUE_ID>.json.gz`</li></ul> **How do I find the folder path?**<br />From the list of objects in your **S3** bucket, open the folder where you want to dump the files. On the **Properties** tab, locate the folder's **S3 URI**. Your folder path is the part after `s3://[your-bucket-name]/`, excluding the trailing slash. |
+   | **Folder path** | Yes | Type the path to the target folder where MoEngage must export your files. Do not begin or end the string with a slash.  <br />Turn on **Export all files in one folder** to write every export to a single folder instead of date-partitioned subfolders. The resolved file path is rendered live below the field so that you can confirm the destination before saving. The format depends on whether the toggle is on: <ul><li>**Single folder (turned on):** `s3://<your-bucket-name>/[<folder_path>_]<export_name>/event_exports_<UNIQUE_ID>.json.gz`</li><li>**Date-partitioned (turned off):** `s3://<your-bucket-name>/[<folder_path>_]<export_name>/export_date=YYYY-MM-DD/event_exports_<UNIQUE_ID>.json.gz`</li></ul> **How do I find the folder path?**<br />From the list of objects in your **S3** bucket, open the folder where you want to dump the files. On the **Properties** tab, locate the folder's **S3 URI**. Your folder path is the part after `s3://[your-bucket-name]/`, excluding the trailing slash. |
    | **User properties** | No | Select user properties and device properties from the list to include them alongside event records in each export. |
    | **Select events** | Yes | Select **All events** to export every existing and future event, or select **Select events manually** to pick events from the list. |
    | **Frequency** | Yes | Select how often MoEngage must export these events: <ul><li>**Every 15 mins**: MoEngage exports files at 15-minute intervals.</li><li>**Daily**: MoEngage exports files at the end of each day, at 02:00 UTC.</li><li>**Weekly**: MoEngage exports files every Monday at 02:00 UTC.</li></ul> You cannot change the export frequency after saving. To use a different frequency, create a new export. |
-   | **File encryption** | No | Select the **File encryption** check box to encrypt every exported file by using PGP. MoEngage encrypts the GZIPPED file with your public key and appends the `.gpg` extension (for example, `event-exports_1735198203.json.gz.gpg`).  <br />After you decrypt the file, unzip it to view the exported contents. |
+   | **File encryption** | No | Turn on **File encryption** to encrypt every exported file by using PGP. MoEngage encrypts the GZIPPED file with your public key and appends the `.gpg` extension (for example, `event-exports_1735198203.json.gz.gpg`).  <br />After you decrypt the file, unzip it to view the exported contents. |
 2. Click **Test**.  \
    MoEngage attempts to write a temporary placeholder file to verify your S3 bucket configuration, folder path, and write permissions.
 3. When the test passes, click **Save**. MoEngage displays a confirmation popup that calls out the locked frequency. Review the message and click **Save** again to activate the export.
-4. To discard the configuration without saving, click **Cancel**. <img src="/images/s3-exports-config-panel.png" alt="Export details panel with Test, Save, and Cancel options" />
+4. To discard the configuration without saving, click **Cancel**.
+
+   ![The S3 Export details panel filled in with an export name, connection, folder path and user properties, with All events and Every 15 mins selected, and the Test, Save and Cancel buttons](/images/data/exports/s3-exports/add-export-panel.png)
 
 ## Events and Attributes
 
@@ -61,8 +63,8 @@ With the MoEngage and S3 integration, you can export all events coming into MoEn
 - **Compression type**: GZip
 - **Export frequency**: Every 15 mins, daily, or weekly
 - **Sample folder path**:
-  - _Date-partitioned_: `s3://<your-bucket-name>/[<folder_path>_]<connection_name>/export_day=2025-10-28/event_exports_<UNIQUE_ID>.json.gz`
-  - _Single folder_: `s3://<your-bucket-name>/[<folder_path>]/<connection_name>/event_exports_<UNIQUE_ID>.json.gz`
+  - _Date-partitioned_: `s3://<your-bucket-name>/[<folder_path>_]<export_name>/export_date=2025-10-28/event_exports_<UNIQUE_ID>.json.gz`
+  - _Single folder_: `s3://<your-bucket-name>/[<folder_path>_]<export_name>/event_exports_<UNIQUE_ID>.json.gz`
   MoEngage generates the `<UNIQUE_ID>` as a unique identifier for each export file.
 
 ## Sample Export Data
@@ -216,7 +218,7 @@ When MoEngage pauses an export, it alerts you and shows the export as **Paused**
 
 ### What Happens While an Export Is Paused
 
-![A paused Amazon S3 export on the Integrate tab, with Export status turned off and the Paused label beside it](/images/export-paused-card.png)
+![A paused Amazon S3 export on the Integrate tab, with Export status turned off and the Paused label beside it](/images/data/exports/failure-policy/export-paused-card.png)
 
 MoEngage collects the events the export would have delivered and keeps only the most recent 7 days. If the export stays paused for longer than a week, MoEngage drops the oldest days as newer ones come in.
 
@@ -228,7 +230,7 @@ If an export pauses more than once before you replay, MoEngage combines the data
 
 On the App Marketplace, click the **Integrate** tab, and then hover over the **Paused** label on the export. MoEngage names the reason for the failure, such as a missing write permission on the destination bucket, and tells you how to fix it.
 
-![The Paused label hover on the Integrate tab, showing the failure reason and what you need to do](/images/export-paused-failure-reason.png)
+![The Paused label hover on the Integrate tab, showing the failure reason and what you need to do](/images/data/exports/s3-exports/export-paused-failure-reason.png)
 
 #### Enable the Export
 
@@ -247,7 +249,7 @@ To replay, perform the following steps:
 1. Hover over the **Replay available** label, or open the kebab menu on the export.
 2. Click **Replay paused data**.
 
-   ![S3 export with a Replay available label on the Integrate tab and the Replay paused data option](/images/export-replay-paused-data.png)
+   ![S3 export with a Replay available label on the Integrate tab and the Replay paused data option](/images/data/exports/s3-exports/export-replay-paused-data.png)
 3. In the **Replay paused data** dialog box, click **Confirm**.
 
    ![Replay paused data dialog box asking you to confirm, with the Confirm button](/images/export-replay-confirm.png)
