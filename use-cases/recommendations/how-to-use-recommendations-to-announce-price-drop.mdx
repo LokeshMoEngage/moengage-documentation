@@ -43,14 +43,19 @@ Users receive a Push Notification on their phones, with recommendations of produ
 
 In this section, let us create a recommendation based on the user actions.
 
-1. Navigate to the MoEngage Dashboard and select **Content** \> **Recommendations** from the left navigation. The Recommendations page is displayed. For more information, refer to [Creating User Action Recommendations](/user-guide/content/recommendations/basic-recommendations/user-actions-model).
-2. At the top right corner, click **\+ Create recommendation**. It takes you to the first step "Select recommendation model". <img src="/images/moengage_415bc9.png" alt="image-20231126-104436.png" />
-3. Select the **User Actions** model and click **Next**. It takes you to the second step "Create recommendation". Enter the following details:
-   1. **Recommendation name**: Enter a name for the recommendation. For example, "ProductsViewed\_By\_Users". This will be the name through which you will refer the output of this recommendation model.
+1. Go to **Content** > **Recommendations**. For more information, refer to [Creating User Action Recommendations](/user-guide/content/recommendations/basic-recommendations/user-actions-model).
+2. Click **\+ Create recommendation**. The **Select recommendation model** step appears.
+3. Select the **User Actions** model and click **Next**. The **Create recommendation** step appears. Enter the following details:
+   1. **Recommendation name**: Enter a name for the recommendation. For example, "ProductViewed\_By\_Users". This will be the name through which you will refer the output of this recommendation model.
    2. **Recommendation description**: Enter a description for the recommendation. This description will help you understand what the model is aimed at.
-   3. **Catalog**: Select the catalog on which the recommendation is going to be worked. In this example, select "Demo - ECommerce". <img src="/images/moengage_4109ba.png" alt="image-20231126-112521.png" />
-4. Under **Filter recommendations by user actions**, from the **Items where user performed** drop-down list, select "Product Viewed in the last 7 Days OR added to Cart in the last 7 Days" and exclude items that were purchased in the last 7 days.
-5. Under **Sort the filtered items**, from the **Order results by** drop-down list, select "Most recent". <img alt="image-20231126-110141.png" src="/images/moengage_1f6634.png" />
+   3. **Catalog**: Select the catalog on which the recommendation is going to be worked. In this example, select "Demo - ECommerce".
+   4. **Number of items to show**: Enter the number of items the recommendation returns. The maximum is 30.
+
+   ![The Create recommendation step for the User Actions model, with the recommendation name ProductViewed_By_Users, a description, the catalog, and the number of items to show](/images/use-cases/recommendations/announce-price-drop/create-recommendation-form.png)
+4. Under **Filter recommendations by user actions**, from the **Item where user performed** drop-down list, select "Product Viewed" in the last 7 days. Click **\+ Filter**, select **Or**, and add "Added to Cart" in the last 7 days. Then select **Exclude** and add "Product Purchased" in the last 7 days.
+5. Under **Sort the filtered items**, from the **Order results by** drop-down list, select **Most recent**.
+
+   ![The Filter recommendations by user actions section with Product Viewed or Added to Cart in the last 7 days, Product Purchased in the last 7 days excluded, and Most recent selected under Order results by](/images/use-cases/recommendations/announce-price-drop/recommendation-user-action-filters.png)
 6. Click **Create** to save the changes and run the model. The status of the same will be in the 'Active' state on the Recommendations home page. The Recommendation engine will share with us the set of products a user has viewed or added to a cart but not purchased in the last 7 days sorted by recency.
 
 Now that we have created the recommendation, let us create a Push campaign to nudge people about the products that have a lower price from the time they have viewed it last.
@@ -61,32 +66,44 @@ In this section, let us create a Push campaign with recommendations of products 
 
 ## Step 1: Target Users
 
-1. Navigate to the sidebar on the left and click **Engage** \> **Campaigns** and click **\+ Create campaign** or click **\+ Create new** \> **Campaign**.
-2. Under **Outbound**, select **Push** \> **Event Triggered**. <img src="/images/moengage_5af464.png" alt="UC-61 Event triggered.png" /> You are taken to the first step "Target users" of defining your campaign.
+1. Go to **Engage** > **Campaigns** and click **\+ Create campaign**, or click **\+ Create New** > **Campaign**.
+2. Under **Outbound**, click **Push** and then select **Event Triggered**. You are taken to the first step "Target users" of defining your campaign.
 3. Enter the following details:
    - **Team**: Select a team if your organization has teams enabled for your account. For more information, refer to [Teams in MoEngage](/user-guide/settings/account/team-management/teams-in-moengage). For example, "Journey".
    - **Campaign name**: Enter a name for the campaign. For example, "Price Drop Campaign".
-   - **Campaign tags**: Select the required campaign tags. <img src="/images/moengage_27cd45.png" alt="UC-61 campaign details.png" />
+   - **Campaign tags**: Select the required campaign tags.
+
+   ![The Target users step of a Push Event Triggered campaign with the team, campaign name Price Drop Campaign, campaign tags, and Android selected under Target Platforms](/images/use-cases/recommendations/announce-price-drop/campaign-details.png)
 4. Under **Trigger Criteria**, define the criteria. Remember that for this use case, we must trigger the communication only if the user has not bought the same product that they added to the cart as the initial check before checking for a price drop. This means that we must define a dynamic check. For example, for a user who added Pants to the cart, we must look for a Purchase event with the attribute pointing to Pant. For a user who has added Shoes to the cart, we must look for the Purchase event with the attribute pointing to Shoes specifically.\
    So to achieve this dynamic nature, we must use Linked Conditions while defining the Trigger Condition. To learn more about Linked Conditions, click [here](/user-guide/flows-cross-channel-messaging/create/create-flows/linked-conditions).
 5. To define the dynamic check mentioned above:
-   1. In the **IF user** section, select **Added to Cart** from the drop-down.
-   2. Click **\+ Filter** and in the **AND then** section, select **Has not executed** and **Product Purchased** options respectively from the two drop-downs.
-   3. Click **\+ Attributes** and select **prod\_ID**.
-   4. Select the operator as "is" because we want an exact match and then change **Constant value** to **Event property**.
-   5. Select the attribute that can help us identify the product that was added to the cart from the list of attributes that the **Added to Cart** event has. In this example, the same will be **prod\_ID**.
-   6. Under THEN trigger the message, select **With Delay** and define the delay based on the requirement. This will be the maximum time the user will be evaluated to fulfill the conditions from the time the first condition was fulfilled.\
-      The **Select Condition** section will look like below: <img src="/images/moengage_ff4937.png" alt="image-20231128-162022.png" />
-6. In the **Target Audience** section, select **All users**. <img src="/images/moengage_25cbab.png" alt="image-20231129-212852.png" />
-7. In the **Target Platforms** section, select **Android**. You can select other platforms that you would like to target the users in.
+   1. Under **Trigger Criteria**, in **Primary trigger event(s)**, select **Added to Cart** from the drop-down.
+   2. Click **\+ Add secondary trigger event** and, in **Secondary trigger event(s)**, select **Has Not Executed** and **Product Purchased** from the two drop-downs.
+   3. Click **\+ Attributes** and select the product ID attribute of **Product Purchased**. In this example, it is **Product id**.
+   4. Select the operator **is in**, and then change **Constant value** to **Event attribute**.
+   5. Select the attribute that can help us identify the product that was added to the cart from the list of attributes that the **Added to Cart** event has. In this example, it is **Product id**, shown as **Added to Cart.Product id**.
+   6. Under **THEN trigger the message**, select **With Delay** and define the delay based on the requirement. This will be the maximum time the user will be evaluated to fulfill the conditions from the time the first condition was fulfilled.\
+      The **Trigger Criteria** section looks like this:
+
+      ![The Trigger Criteria section with Added to Cart as the primary trigger event, and Has Not Executed Product Purchased where Product id is in the Added to Cart Product id as the secondary trigger event, with a 2-day delay](/images/use-cases/recommendations/announce-price-drop/trigger-criteria-linked-v2.png)
+6. In the **Target audience** section, select **All users**.
+
+   ![The Target audience section with All users selected](/images/use-cases/recommendations/announce-price-drop/campaign-target-audience.png)
+7. In the **Target Platforms** section, select **Android**. You can select other platforms that you would like to target the users in. This section is above **Trigger Criteria** on the page.
 8. Click **Next** to move to the second step "Content" where you can define the content that will go into your Push campaign.
 
 ## Step 2: Content
 
-1. Select the template that you like to go with. For our example, select **Basic notification**. <img alt="image-20231129-213115 (1).png" src="/images/moengage_eda752.png" />
+1. Select the template that you like to go with. For our example, select **Basic notification**.
 2. Enter the required content for the campaign. We can enter the content manually or generate it using Merlin AI. For more information, refer to [Generate Push Messages with Merlin AI](/user-guide/ai-and-intelligence/merlin-ai/merlin-ai-copywriter/generate-push-messages-with-merlin-ai).
-3. While defining the message, select the product set that is generated through the recommendation [that you defined](/use-cases/recommendations/how-to-use-recommendations-to-announce-price-drop#create-a-recommendation). Enter “@” and search for “ProductViewed\_By\_Users”, the name of the recommendation that you built, in the Push Personalization pop-up. <img alt="image-20231126-112839.png" src="/images/moengage_d14127.png" />
-4. Click **Done**. The following JINJA code is inserted in the **Message** field: <img alt="image-20231129-214008.png" src="/images/moengage_a152c4.png" />
+3. While defining the message, select the product set that is generated through the recommendation [that you defined](/use-cases/recommendations/how-to-use-recommendations-to-announce-price-drop#create-a-recommendation). Enter “@” and search for “ProductViewed\_By\_Users”, the name of the recommendation that you built, in the **Push Personalization** pop-up. On the **Data personalization** tab, the recommendation appears under **Product sets**.
+
+   ![The Push Personalization pop-up on the Data personalization tab, with ProductViewed_By_Users typed in the search box and listed under Product sets](/images/use-cases/recommendations/announce-price-drop/push-personalization-productviewed-by-users.png)
+4. Click **Done**. A JINJA code snippet for the product set is inserted in the **Message** field.
+
+   ```jinja
+   {% if ProductSet.ProductViewed_By_Users%}{% for product in ProductSet.ProductViewed_By_Users%}{% endfor %}{% else %}MOE_NOT_SEND{% endif %}
+   ```
 5. Edit the code to run a loop through each product and list down only if the added to cart item has a lesser price than the one that they have seen in the past. The final JINJA code looks as follows: 
    <CodeGroup>
    ```ruby JINJA
@@ -123,7 +140,7 @@ In this section, let us create a Push campaign with recommendations of products 
    ```
    </CodeGroup>
 
-   ![image-20231129-215529.png](/images/moengage_25d404.png)
+   ![The Message field of the Push editor with the JINJA code that announces the price drop for the product the user added to the cart](/images/use-cases/recommendations/announce-price-drop/push-message-jinja.png)
 9. Personalize the content further by entering information such the URL, adding buttons in the **Buttons** section, and/or adding coupons in the **Advanced** section.
    <Info>
      The campaigns might show “Personalization Errors” for the users who have viewed/added the product to the cart and there is no drop in the product price. This campaign will be targeted only when there is a price drop in the product and the user has done the campaign event.
@@ -132,9 +149,9 @@ In this section, let us create a Push campaign with recommendations of products 
 
 ## Step 3: Schedule and Goals
 
-1. In the **Send campaign** section, define when you want to start and end your campaign. <img src="/images/moengage_bfee38.png" alt="3.png" />
+1. In the **Send campaign** section, define when you want to start and end your campaign.
 2. In the **Conversion goals** section, add conversion goals that you like to track.
-3. Define **Delivery controls** and **Advanced** settings based on your requirements. For more information, refer to [Create Push Campaigns](/user-guide/campaigns-and-channels/mobile-push/create/create-push-campaigns). <img src="/images/moengage_d042cc.png" alt="4.png" />
+3. Define **Delivery controls** and **Advanced** settings based on your requirements. For more information, refer to [Create Push Campaigns](/user-guide/campaigns-and-channels/mobile-push/create/create-push-campaigns).
 4. Click **Publish**.
 
 # Conclusion
