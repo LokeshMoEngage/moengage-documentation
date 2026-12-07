@@ -1,0 +1,522 @@
+---
+title: "API Access Control"
+description: "Enable or disable MoEngage REST APIs, pause or resume all API traffic, configure API keys, set up IP allowlist rules, and review API logs from one place."
+keywords: ["API Access Control", "MoEngage API security", "API key management", "API Firewall", "IP allowlist", "MoEngage IP whitelist", "pause API traffic", "disable MoEngage API", "enable MoEngage API", "API Keys", "API Logs", "Request Tester", "least privilege API access", "API key scope", "ER002", "ER006", "ER007", "ER009", "ER022", "ER029", "ER052", "ER053", "ER054", "MOENGAGE-AUTH-ERROR-CODE", "incident response", "audit log", "REST API security"]
+---
+
+import { RequestEvaluator } from "/snippets/api-access-control-evaluator.jsx";
+import { CidrRangeCalculator } from "/snippets/cidr-range-converter.jsx";
+
+<Note>
+  API Access Control replaces the earlier [API Key Dashboard](/user-guide/settings/account/api-and-api-keys/api-key-dashboard) and [API Firewall](/user-guide/settings/account/security/api-firewall) pages. Every workspace is moved to API Access Control by January 31, 2027. Once your workspace is moved, the earlier pages are deprecated and all existing API keys and IP rules are automatically carried over.
+</Note>
+
+## Overview
+
+**API Access Control** is a workspace-level feature in **Settings** > **API Access Control** that consolidates every control for the public MoEngage REST APIs. API Access Control supersedes the earlier [API Keys](/user-guide/settings/account/api-and-api-keys/api-key-dashboard) and [API Firewall](/user-guide/settings/account/security/api-firewall) dashboards, and adds workspace-wide API control (enablement and disablement), API-level key creation, an IP allowlist at the workspace, key, or API level, API logs, and a request tester, so you can set access rules and run day-to-day investigations in one place.
+
+<Info>
+  API Access Control applies only to the public MoEngage REST APIs. It does not affect the following:
+
+  - Data that the MoEngage mobile and web SDKs send from your app or website.
+  - Features in the MoEngage dashboard.
+  - The [OAuth 2.0](/api/oauth/oauth-overview) token and refresh endpoints. The API key controls access to these endpoints.
+</Info>
+
+From API Access Control, you can:
+
+- Enable or disable any public REST API in your workspace, individually or by category.
+- Pause all API traffic in an emergency and resume it in one click.
+- Scope each API key to the specific APIs that an integration needs.
+- Restrict the IP addresses each request may originate from, at the workspace, API, or key level.
+- Review the requests that reached MoEngage, and view important information like key, endpoint, source, and outcome details.
+- Verify how the current configuration would evaluate a sample request without sending it.
+
+<Frame>
+  <img
+    src="/images/api-access-control/control-center-full.webp"
+    alt="API Access Control page showing the summary strip with APIs enabled, active keys, and allowlist rules, followed by the Control Center tab listing API categories with on-off toggles."
+  />
+</Frame>
+
+## Use Cases
+
+- **Least-privilege access:** Keep only the APIs your integrations use enabled. 
+    - Example: disable [Delete Users](/api/user/delete-users) and [Submit a GDPR / CCPA Data Request](/api/gdpr/submit-a-gdpr-ccpa-data-request) when your workspace never deletes users through the API.
+- **Incident response:** Disable a single API while you investigate, or select **Pause all traffic** on the Control Center tab to stop every API call until the risk is clear.
+- **Deprecation testing:** Turn off a retiring API version to confirm nothing still calls it. 
+    - Example: disable [Send Push Notification (V2)](/api/push/push-api-v2-legacy) and [Send Push Notification (V2.1)](/api/push/push-api-v2-1-legacy) before cutting over to [Send Push Notification (V5)](/api/push/push-api).
+- **Scoped keys and sources:** Issue one key per integration, limited to the specific APIs it needs, and lock each key to known IP addresses. This way one leaked key cannot reach the APIs that are not part of its scope.
+- **Rehearse an IP rule:** Add the rule, verify it in the **Request Tester**, then switch it on once the behavior matches your intent.
+
+## How API Access Control Works
+
+MoEngage evaluates every public API request against a fixed sequence of checks. The first check that fails determines the HTTP response, and a request is accepted only when all checks pass.
+
+| Order | Check | Failure response |
+| --- | --- | --- |
+| 1 | The workspace is identified from the `MOE-APPKEY` header, the path parameter, or the Basic auth username. | — |
+| 2 | The workspace is known and not blocked. | — |
+| 3 | Traffic is not paused | `403 ER052` |
+| 4 | The API is enabled on the **Control Center** tab | `403 ER053` |
+| 5 | The source IP is allowed by a workspace-level or API-level **IP Allowlist** rule | `403 ER054` |
+| 6 | The API key is valid and active | `401 ER006` (key not found) / `401 ER002` (invalid credentials) |
+| 7 | The API is attached to the key on the **API Keys** tab | `403 ER007` |
+
+<Note>
+  Two exceptions apply to this order:
+
+  - Key-level IP rules depend on which key the request uses, so they are checked only after the key is identified at step 7. When your workspace has key-attached IP rules, a miss at step 5 (the workspace-level and API-level IP check) is deferred, and the final IP decision across any matching workspace, API, or key rule is made after step 7.
+  - A request that sends both a Basic header and a Bearer token is rejected with `401 ER022` before step 3 (the pause check) runs.
+</Note>
+
+The following workflow steps through the evaluation order. At each check, select **Yes** to proceed to the next check, or **No** to view the response code MoEngage returns and the section that documents the remediation.
+
+<RequestEvaluator />
+
+### How Soon Changes Take Effect
+
+Every change you make in API Access Control takes effect within one minute, typically much sooner:
+
+- **Pause or resume traffic, enable or disable an API, and IP allowlist edits:** MoEngage clears the shared cache on write, and each gateway pod picks up the new state within about 5 seconds.
+- **API key changes (deactivate, archive, scope edit, regenerate):** The shared cache is cleared on write, and each pod's in-memory copy of the key expires within 30 seconds. OAuth bearer tokens issued from the key also stop working within this window, because the underlying refresh-token entry is cleared on any key edit.
+
+### Error Codes
+
+When a public API request fails an API Access Control check, the response carries the specific cause in the `MOENGAGE-AUTH-ERROR-CODE` response header. The response message is deliberately generic, so use the header to tell failures apart. Error codes are stable; messages may change.
+
+| Code | HTTP | What it means | Where to fix it |
+| --- | --- | --- | --- |
+| `ER002` | `401` | The Basic credential is malformed. | Send `Basic base64(<Workspace ID>:<API key>)`, with a single colon between the two values. |
+| `ER006` | `401` | The credentials are invalid, or the key is not active. | Check the Workspace ID and the API key on the **API Keys** tab, and that the key is active. Repeated failures with invalid credentials can be blocked for a short time, so fix the credential before retrying. |
+| `ER007` | `403` | The key is valid but is not attached to the API being called. | Attach the API to the key on the **API Keys** tab, or use a key that has it. |
+| `ER009` | `401` | The key has no APIs attached. | Attach at least one API to the key on the **API Keys** tab. |
+| `ER022` | `401` | The request's credentials are ambiguous, or the workspace in the URL does not match the key's workspace. | Send exactly one `Authorization` header and one `MOE-APPKEY` header. Make sure the Workspace ID in the URL matches the key's workspace. |
+| `ER029` | `401` | API access for this workspace is blocked. | Contact MoEngage support or your account manager. |
+| `ER052` | `403` | API traffic for this workspace is paused. | Resume traffic from the **Pause all traffic** control on the **Control Center** tab. |
+| `ER053` | `403` | This API is disabled for the workspace. | Enable the API on the **Control Center** tab. |
+| `ER054` | `403` | The request's source IP is not in the workspace's IP allowlist for this API or key. | Add the calling server's public IP (or its range) to the **IP Allowlist** tab, or call from an allowed IP. |
+
+## Prerequisites
+
+Access to API Access Control follows the MoEngage role-based permission model. You can view and change settings on API Access Control only when your role grants the matching permissions. Contact your workspace administrator if you need access.
+
+## Navigate to API Access Control
+
+<Steps>
+  <Step title="Open API Access Control">
+    On the left navigation menu in the MoEngage dashboard, click **Settings** \> **API Access Control**.
+  </Step>
+  <Step title="Review the Summary Strip">
+    The three cards above the tabs display the current state of the workspace:
+
+    - **APIs enabled:** The number of APIs enabled out of the total APIs in the workspace.
+    - **Active keys:** The number of API keys created in the workspace out of the total limit.
+    - **Allowlist rules:** The number of IP allowlist rules created in the workspace out of the total limit.
+  </Step>
+  <Step title="Select a Tab">
+    Select one of the five tabs: **Control Center**, **API Keys**, **IP Allowlist**, **API Logs**, or **Request Tester**.
+  </Step>
+</Steps>
+
+## Tabs in API Access Control
+
+Each tab groups one set of controls. Select a tab below to view the columns, actions, and settings available on that tab.
+
+<Tabs>
+  <Tab title="Control Center">
+    The **Control Center** tab lists every public MoEngage REST API in collapsible API categories. Each category header displays a category toggle, a sub-category count, an API count, and a status toggle that enables or disables every API in the category or sub-category.
+
+    <Frame>
+      <img
+        src="/images/api-access-control/control-center-tabs.webp"
+        alt="Control Center tab with the search box, All categories and All methods filters, and a list of API categories such as Analytics & Reporting, Campaigns, Data Ingestion, Partner Integrations, and Privacy & Compliance, each with a status toggle."
+      />
+    </Frame>
+
+    #### Columns
+
+    | Column | Description |
+    | --- | --- |
+    | **API** | The category, sub-category, or API name. Expand a category to view its sub-categories and APIs. |
+    | **Method** | The HTTP method of the API (`GET`, `POST`, `PUT`, `DELETE`). |
+    | **Path** | The endpoint path. |
+    | **Status** | The toggle that enables or disables the API, sub-category, or category. |
+
+    #### Search and Filters
+
+    - **Search:** Finds APIs by name or path.
+    - **All categories:** Filters the list by the API category.
+    - **All methods:** Filters the list by the HTTP method.
+    - **All:** Filters the list by status (**All**, **Enabled**, or **Disabled**).
+
+    #### Disable or Enable APIs
+
+    You can enable or disable a single API, every API in a sub-category, or every API in a category.
+
+    1. Locate the API, sub-category, or category by searching or by expanding the parent row.
+    2. Click the toggle in the **Status** column.
+    3. When one or more active keys are attached to the API, a confirmation dialog lists each affected key and states that calls made with those keys will return `403 ER053`. Review the affected keys and confirm the change.
+    4. Enabling an API is immediate and requires no confirmation. The enabled API accepts requests within one minute.
+
+    <Warning>
+      **Check active integrations before you disable an API**
+
+      A disabled API does not accept requests from any source, including your own servers and partner integrations. Before you disable an API, confirm with your developers and partners which integrations call that API. Disabling an API does not change API key scopes or IP rules; the API keys remain valid for every other API they are attached to.
+    </Warning>
+
+    #### Emergency Pause (Pause All Traffic)
+
+    **Pause all traffic** blocks every API call in your workspace until you resume traffic. Use it when the risk of an incident is not yet established and you need to stop all API traffic immediately.
+
+    <Steps>
+      <Step title="Open the Pause Dialog">
+        At the top-right of the **Control Center** panel, select **Pause all traffic**. The dialog displays the following impact details:
+
+        - The number of enabled APIs that will return `403 ER052`.
+        - The number of active keys that stop working.
+      </Step>
+      <Step title="Confirm the Pause">
+        Confirm the action in the dialog. Every request to a public MoEngage REST API now receives a `403 ER052` response.
+      </Step>
+      <Step title="Resume Traffic">
+        While traffic is paused, a banner appears at the top of the **Control Center** tab with a **Resume traffic** button. Select **Resume traffic** to restore API access. The change takes effect within one minute.
+      </Step>
+    </Steps>
+
+    Two properties keep Pause all traffic safe to use:
+
+    - **Overrides every other setting** in API Access Control while the pause is active.
+    - **Preserves API, key, and rule state** so that the earlier configuration applies again as soon as you resume traffic.
+
+    #### Linked APIs
+
+    Some APIs depend on other APIs to function correctly. When you enable or disable one of these APIs, API Access Control moves the dependent APIs with it so your workspace does not end up in a partially configured state:
+
+    - When you enable an API, every API that the enabled API depends on is enabled too.
+    - When you disable an API, every API that depends on the disabled API is disabled too.
+    - The confirmation dialog lists every linked API that a change affects, so you can review the full impact before you confirm.
+  </Tab>
+  <Tab title="API Keys">
+    The **API Keys** tab lists every active and archived API key in the workspace, together with the APIs each key is attached to, its auth type, and the IP allowlist that applies to the key.
+
+    For end-to-end key lifecycle guidance, refer to [API Key Dashboard](/user-guide/settings/account/api-and-api-keys/api-key-dashboard) and [Rotate Your API Keys and Secure API Access](/user-guide/settings/account/security/rotate-api-keys-and-secure-api-access).
+
+    <Frame>
+      <img
+        src="/images/api-access-control/api-keys.webp"
+        alt="API Keys tab showing active keys with masked prefixes, auth type, endpoint count, IP allowlist status, created on, last used, and a row actions menu with View key details, Edit key details, Regenerate key, and Archive key."
+      />
+    </Frame>
+
+    #### Columns
+
+    | Column | Description |
+    | --- | --- |
+    | **Key** | The key name and the masked prefix of the secret. |
+    | **Auth type** | **OAuth 2.0**, **Basic Auth**, or **AWS STS Auth**. |
+    | **Endpoints** | The number of endpoints the key is attached to. |
+    | **IP allowlist** | **None** when no key-level rule applies, or the number of rules. |
+    | **Created on** | The date, time, and email address of the user who created the key. |
+    | **Last used** | The date and time of the most recent request made with the key, or `-` when the key has not been used. |
+
+    Select **View archived keys** at the top-right of the table to list archived keys.
+
+    #### Generate an API Key
+
+    <Steps>
+      <Step title="Open the Dialog">
+        Select **+ Generate API key**.
+      </Step>
+      <Step title="Name the Key and Select the Auth Type">
+        Enter a **Key name** and select an **Auth type** ([**OAuth 2.0**](/api/oauth/oauth-overview), **Basic Auth**, or [**AWS STS Auth**](/api/aws-sts/aws-sts-overview)).
+      </Step>
+      <Step title="Fill the Additional Details">
+        Depending on the selected auth type, provide the additional details:
+
+        - If Auth type is **OAuth 2.0:** Expiry time.
+        - If Auth type is **AWS STS:** Expiry time, ARN values.
+      </Step>
+      <Step title="Select the Endpoints">
+        Pick the endpoints the key can call, grouped by API category. At least one endpoint is required. Endpoints disabled workspace-wide are labeled and cannot be selected.
+      </Step>
+      <Step title="Optional - Restrict by IP">
+        Add an IP allowlist entry so the key is accepted only from the IP addresses you trust. Either select an existing rule or create a new rule from the **IP Allowlist** tab. A newly created rule appears in the selector after you click **Refresh**.
+      </Step>
+      <Step title="Copy the Secret">
+        The full secret appears only once in a copy dialog. Store it in your secret manager; MoEngage keeps only a hash and the first characters.
+      </Step>
+    </Steps>
+
+    #### Row Actions
+
+    Open the actions menu (three dots) on a key row to select one of the following actions:
+
+    - **View key details:** View the key's attached endpoints, expiry time and ARN values (when applicable to the auth type), IP policy, and metadata.
+    - **Edit key details:** Update the name, attached endpoints, expiry time and ARN values (when applicable to the auth type), or IP allowlist entries for the key.
+    - **Regenerate key:** Issues a new secret for the same key. The previous secret is revoked immediately. Not applicable for legacy keys.
+    - **Archive key:** Moves the key to the archived list. After confirmation, calls made with the archived key return `401`. Not available for legacy keys.
+
+    For the full rotation procedure, refer to [Rotate Your API Keys and Secure API Access](/user-guide/settings/account/security/rotate-api-keys-and-secure-api-access).
+
+    #### Legacy Keys
+
+    Legacy API keys appear on the **API Keys** tab alongside multi-key support and continue to authenticate requests. For the migration path from legacy keys to the multi-key model, refer to [API Key Dashboard](/user-guide/settings/account/api-and-api-keys/api-key-dashboard). Legacy keys cannot be archived from the workspace as of now. Please raise a support ticket for the same. For the rotation timeline, refer to [When the old legacy key stops working after rotation](/user-guide/settings/account/api-and-api-keys/api-key-dashboard#when-the-old-legacy-key-stops-working-after-rotation).
+  </Tab>
+  <Tab title="IP Allowlist">
+    The **IP Allowlist** tab replaces the earlier [API Firewall](/user-guide/settings/account/security/api-firewall) page. On the IP Allowlist tab, you create rules that restrict the IP addresses allowed to call MoEngage, at the workspace, API, or key level.
+
+    Before publishing a rule, collect the IP addresses of every partner and server that calls MoEngage. For more information, refer to [Whitelist Partners and Servers](/user-guide/settings/account/security/whitelist-partners-and-servers).
+
+    <Frame>
+      <img
+        src="/images/api-access-control/ip-allowlist.webp"
+        alt="IP Allowlist tab with a How rules combine callout, a search box, and a list of rules with their scope (Workspace-level rule or Key-level rule), associated keys or APIs, allowed sources, status toggle, and action menu."
+      />
+    </Frame>
+
+    #### How Rules Combine
+
+    MoEngage evaluates allowlist rules against two principles:
+
+    - **Most specific layer wins.** For each request, the most specific layer that has active rules decides whether to allow the request. The order is **API key**, then **API**, then **workspace**.
+    - **Same-layer rules combine with OR.** When several rules apply at the same layer, a request from any source on any list in that layer is allowed.
+
+    | Layer | Example scope |
+    | --- | --- |
+    | API key | Only requests from one of three known IP addresses can use a production key. |
+    | API | Only requests from one network can call the Bulk Import API, regardless of key. |
+    | Workspace | Every API call must come from one of the IP ranges in the workspace rule. |
+
+    When no active rule applies to a request, MoEngage does not restrict the request by source address.
+
+    #### Columns
+
+    | Column | Description |
+    | --- | --- |
+    | **Rules** | The rule name and the rule scope (**Workspace-level rule**, **Key-level rule**, or **API-level rule**). |
+    | **Associated keys/APIs** | **Entire workspace**, **No associated key(s)**, or the list of keys and APIs the rule applies to. |
+    | **Allowed sources** | The IP addresses or ranges the rule permits. |
+    | **Status** | The toggle that turns the rule on or off. |
+    | **Action** | The menu to **Edit** or **Delete** the rule. |
+
+    #### Create or Edit a Rule
+
+    <Steps>
+      <Step title="Open the Dialog">
+        Select **+ Add rule**.
+      </Step>
+      <Step title="Define the Rule">
+        Enter a **Rule name**, choose the **Scope** (workspace, API, or key), and add the **Allowed sources**.
+      </Step>
+      <Step title="Add Sources">
+        Enter one source per line, separated by commas, or separated by tabs. Valid entries are IPv4 or IPv6 addresses (for example, 203.0.113.10 or 2001:db8::1) and CIDR ranges with a prefix length between **/1** and **/32** for IPv4 (for example, 198.51.100.0/24) or between **/1** and **/128** for IPv6 (for example, 2001:db8::/32).
+      </Step>
+      <Step title="Publish">
+        Select **Add rule** to apply the rule. The rule takes effect within one minute. Use the status toggle to turn the rule off later without deleting it.
+      </Step>
+    </Steps>
+
+    <Note>
+      You may create a key-level rule without selecting a key here. In this case, you can attach a key to this rule from the API Keys tab while creating or editing a key.
+    </Note>
+
+    #### Preview a CIDR Range
+
+    Use the following calculator to expand a CIDR block into its IP range before adding the entry to a rule. Enter a single IPv4 or IPv6 CIDR block (or a plain IPv4/IPv6 address) to see the first usable IP, the last usable IP, the subnet mask, and the total number of addresses the block covers.
+
+    <CidrRangeCalculator />
+
+    #### Turn a Rule Off or Delete a Rule
+
+    - Turn a rule off with the status toggle so that covered requests fall through to the next layer in the precedence order, or become unrestricted if no other rule remains.
+    - Select **Delete** in the row's action menu to remove a rule permanently. MoEngage requires confirmation before deletion.
+  </Tab>
+  <Tab title="API Logs">
+    The **API Logs** tab allows you to export the API request counts and outcomes over a time range. Use the tab to prove to an auditor that no traffic reached a disabled API, to share request volume reports with your developers and partners, or to evaluate traffic for security reasons.
+
+    <Frame>
+      <img
+        src="/images/api-access-control/api-logs.webp"
+        alt="API Logs tab with a callout stating logs are kept for 90 days, a status filter, and a table of past exports with requested time, file name, time range, status, and actions."
+      />
+    </Frame>
+
+    <Info>
+      API Logs are kept for **90 days**. Exports include request outcomes and the API key name only: no request counts, request or response bodies, user identifiers, `Authorization` headers, or key secrets.
+    </Info>
+
+    #### Columns
+
+    | Column | Description |
+    | --- | --- |
+    | **Requested time** | The date and time the export ran, and the email address of the user who ran it. |
+    | **File name** | The exported file name, with the size, row count, and the link expiry date. Download links expire after 7 days. |
+    | **Time range** | The time range the export covered. |
+    | **Status** | **In progress**, **Completed**, **Failed**, or **Expired**. |
+    | **Actions** | The menu to **Download**, **View details**, or **Export again**. |
+
+    #### Export API Logs
+
+    <Steps>
+      <Step title="Open the Export Dialog">
+        Select **Export API Logs** at the top-right of the tab.
+      </Step>
+      <Step title="Set the Time Range">
+        Pick the time range the export should cover.
+      </Step>
+      <Step title="Submit the Export">
+        Select **Export**. MoEngage runs the export in the background and emails you a download link when the file is ready, typically within 15 to 30 minutes.
+      </Step>
+    </Steps>
+
+    <Frame>
+      <img
+        src="/images/api-access-control/export-modal.png"
+        alt="Export API Logs dialog with time range Last 2 hours, Contents set to Request counts and outcomes summed per time bucket, Format set to CSV (gzipped when over 1 MB), and a notice that the file will be delivered by email in 15 to 30 minutes."
+      />
+    </Frame>
+
+    #### Row Actions
+
+    Open the actions menu (three dots) on an export row to select one of the following actions:
+
+    - **Download:** Opens the exported file through its download link. The link expires on the date listed under the file name.
+    - **View details:** Opens the export's scope, filters, and status.
+    - **Export again:** Opens the Export dialog prefilled with the same conditions, with the time window shifted to the latest.
+
+    <Frame>
+      <img
+        src="/images/api-access-control/api-logs-actions.webp"
+        alt="API Logs tab with the API Logs tab highlighted in a red box, and a row's action menu open with Download, View details, and Export again options highlighted."
+      />
+    </Frame>
+
+    Every export is recorded in [Audit Logs](#audit-logs) for traceability.
+  </Tab>
+  <Tab title="Request Tester">
+    The **Request Tester** tab evaluates a sample request against the live configuration without sending the request to the target API. Use it to explain why a specific request was blocked, or to verify how a proposed configuration change would evaluate a request before you publish the change.
+
+    <Frame>
+      <img
+        src="/images/api-access-control/request-tester.webp"
+        alt="Request Tester tab with a Simulate a request panel on the left (API key, Endpoint, Source IP) and a result panel on the right showing Request blocked 403 with a step-by-step trace: Traffic is not paused, Matched API, API is enabled, No source IP warning, Key is active, Key has no access to this API with error code ER007, and Not reached."
+      />
+    </Frame>
+
+    #### Simulate a Request
+
+    The left-hand **Simulate a request** panel takes the following inputs. Changes made on any other tab apply to the tester immediately.
+
+    - **API key:** Any key in the workspace.
+    - **Endpoint:** Any endpoint in the workspace. Endpoints disabled on the **Control Center** tab are labeled.
+    - **Source IP:** The IPv4 or IPv6 address or addresses to test. Leave blank to see how IP rules apply when no source is provided.
+
+    #### Read the Result
+
+    The right-hand result panel returns one of the following outcomes for each simulation:
+
+    - **Request allowed:** All checks passed and the request would reach the target API.
+    - **Request blocked:** The expected HTTP response code and the specific error code the gateway returns (for example, `403 ER053` when the API is disabled, `403 ER054` when the source IP is not allowed, or `403 ER007` when the key is not attached to the API).
+
+    Below the outcome, the tester prints a numbered trace of each check in the evaluation order:
+
+    - **Pass** (green check): The check passed. The row names the matched API, key, or rule.
+    - **Warning** (amber): The check could not be evaluated, for example because no source IP was provided for an IP rule.
+    - **Fail** (red): The check that caused the block.
+    - **Not reached** (grey): Checks below the failing step are skipped.
+  </Tab>
+</Tabs>
+
+## Audit Logs
+
+MoEngage records every change made in API Access Control in [Audit Logs](/user-guide/settings/account/audit-logs/audit-logs) under the **API Access Control** entity. Each audit entry includes the following details:
+
+- The user who made the change.
+- The date and time of the change.
+- The user's source IP address.
+
+| Action | Description |
+| --- | --- |
+| Update | Enabled or disabled one or more APIs. Each API is a separate row in the same update. |
+| Update | Paused or resumed all API traffic. |
+| Create, Update | Created, regenerated, or archived an API key, with the endpoint list. |
+| Create, Update | Created, updated, or deleted an IP allowlist rule, with the scope and target, entries, and status, including the state before and after the change. |
+| Export | Ran an API Logs export, with the export ID, range, filters, format, and delivery. |
+
+## Migration From the Earlier API Firewall and API Keys Dashboards
+
+API Access Control is backward compatible with earlier configurations. MoEngage carries forward the following settings on launch:
+
+- Existing [API Firewall](/user-guide/settings/account/security/api-firewall) rules are migrated to allowlist rules on the **IP Allowlist** tab. A rule that previously covered an API category applies to every API in that category. For the complete category-to-API mapping, refer to [Category to API Mapping](/user-guide/settings/account/api-and-api-keys/api-access-control-mappings#category-to-api-mapping).
+- Existing API keys retain their attached endpoints. A key that was previously mapped to a scope is now mapped to the APIs that were part of that scope. For the complete scope-to-endpoint mapping, refer to [Legacy Key Scope to Endpoint Mapping](/user-guide/settings/account/api-and-api-keys/api-access-control-mappings#legacy-key-scope-to-endpoint-mapping). For the legacy key model and the multi-key migration path, refer to [API Key Dashboard](/user-guide/settings/account/api-and-api-keys/api-key-dashboard).
+
+<Note>
+  For the full list of categories to APIs and legacy scopes to endpoints that are carried over, refer to [API Access Control Mappings](/user-guide/settings/account/api-and-api-keys/api-access-control-mappings).
+</Note>
+
+## Availability of API Logs
+
+Request counts become available on the **API Logs** tab from the launch date forward. Exports do not include traffic from before the launch date.
+
+## FAQs
+
+<AccordionGroup>
+
+<Accordion title="Are any APIs disabled when API Access Control becomes available in my workspace?">
+  The default depends on when the workspace was created:
+
+  - **Existing workspaces:** All APIs remain enabled on launch. Your existing integrations continue to work until you disable an API.
+  - **New workspaces:** All APIs are disabled by default. Enable each API your integrations need from the **Control Center** tab.
+</Accordion>
+
+<Accordion title="Does disabling an API change API key scopes or IP rules?">
+  No. API key scopes and IP rules remain unchanged. When you re-enable the API, the existing key scopes and IP rules continue to apply.
+</Accordion>
+
+<Accordion title="Does API Access Control affect data from the mobile and web SDKs?">
+  No. API Access Control applies only to the public MoEngage REST APIs. Data that the MoEngage SDKs send from your app or website continues to reach MoEngage.
+</Accordion>
+
+<Accordion title="How do I find out who disabled an API, changed a rule, or paused traffic?">
+  Search [Audit Logs](/user-guide/settings/account/audit-logs/audit-logs) for the **API Access Control** entity. Each audit entry records the user who made the change, the date and time, and the state before and after the change.
+</Accordion>
+
+<Accordion title="Can APIs be enabled or disabled through an API or the MCP server?">
+  No. You can enable or disable APIs, change rules, and pause traffic only from API Access Control in the MoEngage dashboard. Sensitive write operations are intentionally kept out of MCP server scope and are not on the roadmap.
+</Accordion>
+
+<Accordion title="Does the evaluation order apply to every workspace?">
+  The evaluation order on this page applies to every workspace enabled for API Access Control. Workspaces that are not yet enabled follow an earlier order: the emergency pause is still checked first, but the API key is verified before the API-enabled and IP checks. In these workspaces, legacy keys are not limited to specific endpoints.
+
+  To confirm the order that applies to your workspace, run a sample request on the [Request Tester](#tabs-in-api-access-control) tab. The trace follows the same order the gateway uses for live traffic.
+</Accordion>
+
+<Accordion title="How long are API Logs kept, and how are they exported?">
+  API Logs are kept for 90 days. Exports run in the background, cover request outcomes and the API key name only (no request counts, request or response bodies, user identifiers, `Authorization` headers, or key secrets), and are delivered as a CSV file (gzipped when over 1 MB) through an emailed download link that expires after 7 days.
+</Accordion>
+
+</AccordionGroup>
+
+## Related Pages
+
+<CardGroup cols={2}>
+  <Card title="API Key Dashboard" icon="key" href="/user-guide/settings/account/api-and-api-keys/api-key-dashboard">
+    Create and manage API keys scoped to the APIs that each integration needs.
+  </Card>
+  <Card title="Rotate API Keys and Secure API Access" icon="rotate" href="/user-guide/settings/account/security/rotate-api-keys-and-secure-api-access">
+    Replace API keys without interrupting your integrations.
+  </Card>
+  <Card title="Whitelist Partners and Servers" icon="network-wired" href="/user-guide/settings/account/security/whitelist-partners-and-servers">
+    Collect the IP addresses of every partner and server that calls MoEngage before you publish an allowlist rule.
+  </Card>
+  <Card title="API Firewall" icon="shield-halved" href="/user-guide/settings/account/security/api-firewall">
+    Reference for the earlier category-level IP whitelisting model and its migration to the IP Allowlist.
+  </Card>
+  <Card title="Security Overview" icon="lock" href="/user-guide/settings/account/security/overview">
+    Review every security feature available in your MoEngage workspace.
+  </Card>
+  <Card title="Audit Logs" icon="clipboard-list" href="/user-guide/settings/account/audit-logs/audit-logs">
+    Review every API Access Control change, including the user, the time, and the state before and after the change.
+  </Card>
+</CardGroup>
