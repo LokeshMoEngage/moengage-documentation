@@ -1,13 +1,102 @@
 ---
 title: "Security Best Practices"
-description: "Follow MoEngage security best practices including enabling 2FA, configuring SSO, setting up firewalls, and managing team access permissions."
+description: "Follow MoEngage security best practices: IP allowlisting for storage and warehouse integrations, PII encryption, the API Firewall and scoped API keys, SDK authentication, 2FA, SSO, and granular access controls."
 ---
 
-As an administrator, you want to ensure MoEngage account security. Here are some recommendations for you when you create an account with MoEngage:
+As an administrator, you are responsible for keeping your MoEngage account and the data connected to it secure. MoEngage recommends that every customer implements the following practices.
 
-## Strong Authentication Practices
+| Practice | What it protects |
+| --- | --- |
+| [IP allowlisting for storage and warehouse integrations](#ip-allowlisting-for-storage-and-warehouse-integrations) | Keeps data connections limited to approved MoEngage networks. |
+| [PII encryption, with tokenization as an option](#pii-encryption-with-tokenization-as-an-option) | Adds a layer of protection to sensitive customer data. |
+| [API Firewall and scoped API keys](#api-firewall-and-scoped-api-keys) | Ensures each API key works only where and how you intend. |
+| [SDK authentication](#sdk-authentication) | Ensures that only legitimate, logged-in users can send data from your app. |
+| [Strong authentication](#strong-authentication) | Verifies the identity of every user who logs in to the dashboard. |
+| [Granular access controls](#granular-access-controls) | Limits each team member to the data and actions they need. |
 
-- Enable a **Two Factor Authentication (2FA)** system for all MoEngage account users, without exception. This helps you to restrict suspicious login attempts by verifying the identity of the user and making sure that access to the platform is secure. For more information, refer to, [2 Step Verification](/user-guide/settings/account/security/2-step-verification-or-two-factor-authentication-2fa).
+## IP Allowlisting for Storage and Warehouse Integrations
+
+Configure every data import source and export destination to accept connections only from MoEngage IP addresses. This ensures that connections from networks you have not approved are rejected.
+
+<Warning>
+MoEngage requires IP allowlisting for all data import and export connections by **January 31, 2027**. If a source or destination is reachable from IP addresses that are not on the MoEngage allowlist, it is considered non-compliant, and MoEngage may block imports and exports to it. This can affect data ingestion, segments, campaigns, and scheduled exports.
+</Warning>
+
+### What This Covers
+
+- **Data imports into MoEngage**: Imports from cloud storage, such as Amazon S3 and SFTP, and from data warehouses, such as Snowflake, Google BigQuery, and Databricks.
+- **Data exports from MoEngage**: Event exports to cloud storage, such as Amazon S3, SFTP, and Google Cloud Storage (GCS), and to data warehouses, such as Snowflake, Databricks, Google BigQuery, and Amazon Redshift.
+- **Warehouse Segments**: Segment imports from Snowflake, Databricks, Google BigQuery, and Amazon Redshift.
+
+### What You Need to Do
+
+1. Find your data center. For more information, refer to [Data Centers in MoEngage](/user-guide/data/key-concepts/data-centers-in-moengage).
+2. Allowlist the MoEngage IP addresses for your data center on every import source and export destination:
+   - For data imports and exports, use the IPs listed under [Data Transfer](/user-guide/settings/account/security/ip-whitelisting-in-moengage#data-transfer).
+   - For Warehouse Segments, use the IPs listed under [Audience Transfer](/user-guide/settings/account/security/ip-whitelisting-in-moengage#audience-transfer).
+3. Remove open access, such as `0.0.0.0/0`, so that only allowlisted IP addresses can reach your sources and destinations.
+4. Run a test import and a test export, and confirm that both succeed.
+
+If IP allowlisting is not possible for your setup, raise a support ticket for guidance. MoEngage recommends sharing these steps with the DevOps or Data Engineering team that manages your data stores.
+
+### Use Role-Based Access for Amazon S3
+
+If you import data from or export data to Amazon S3, use the [Cross account role](/partner-guide/data-and-analytics/cloud-storage/amazon-s3#step-1-set-up-authentication) authentication method instead of access keys. With a cross account role, you create one IAM role in your AWS account and allow MoEngage to assume it, so no long-term credentials are stored in MoEngage. The role supports both imports and exports.
+
+If you still use access keys for S3 imports, migrate to a cross account role. Until you migrate, [rotate your access keys](/partner-guide/data-and-analytics/cloud-storage/amazon-s3#rotate-access-keys) regularly.
+
+<Info>
+Amazon S3 export buckets and same-region import buckets are reached through an AWS private endpoint. For these buckets, follow the guidance in [Amazon S3](/partner-guide/data-and-analytics/cloud-storage/amazon-s3) and [S3 Exports](/user-guide/data/exports/events/data-warehouse/s3-exports) instead of restricting the bucket by IP address.
+</Info>
+
+## PII Encryption, with Tokenization as an Option
+
+[PII Data Encryption](/user-guide/data/privacy/personal-data-or-personally-identifiable-information-pii/pii-data-encryption) encrypts personally identifiable information (PII) attributes, such as email addresses and mobile numbers, at the field level. Encrypted attributes are masked automatically on the dashboard. MoEngage highly recommends PII encryption for all enterprises and financial services companies.
+
+- To control the encryption key yourself, use [Bring Your Own Key (BYOK)](/user-guide/data/privacy/personal-data-or-personally-identifiable-information-pii/-bring-your-own-key-byok-for-PII-data-encryption) with AWS Key Management Service (KMS).
+- As an alternative, use [PII Tokenized Sending](/user-guide/data/privacy/personal-data-or-personally-identifiable-information-pii/pii-tokenized-sending) to engage your customers without storing their PII in MoEngage. MoEngage stores tokens and fetches the actual PII from your system at the time of sending.
+- Do not use mobile numbers or email addresses as user identifiers.
+
+<Info>
+Encryption applies only to data received after you enable it, and it cannot be reversed. To enable PII Data Encryption, BYOK, or PII Tokenized Sending, contact your MoEngage Customer Success Manager (CSM) or the MoEngage Support team.
+</Info>
+
+## API Firewall and Scoped API Keys
+
+### Turn On the API Firewall
+
+The [API Firewall](/user-guide/settings/account/security/api-firewall) rejects API requests from IP addresses that are not on your allowlist, even if an API key is compromised. Create an allowlist rule for each API category you use: Data, Segmentation, Campaigns, Partner Integration, and Content.
+
+1. Collect the IP addresses of every partner and server that calls MoEngage APIs. For more information, refer to [Whitelist Partners and Servers](/user-guide/settings/account/security/whitelist-partners-and-servers).
+2. Create and publish an allowlist rule for each API category. For more information, refer to [API Firewall](/user-guide/settings/account/security/api-firewall).
+3. Review [Audit Logs](/user-guide/settings/account/audit-logs/audit-logs) periodically for changes to API Firewall rules, including who made each change and when.
+
+<Info>
+If you do not see the API Firewall in your workspace, contact the MoEngage Support team to enable it.
+</Info>
+
+### Use Scoped API Keys
+
+- Use [multi-API keys](/user-guide/settings/account/api-and-api-keys/api-key-dashboard) scoped to the API categories each integration needs, instead of [legacy keys](/user-guide/settings/account/api-and-api-keys/api-key-dashboard#legacy-keys). For more information, refer to [Create a Key](/user-guide/settings/account/api-and-api-keys/api-key-dashboard#create-a-key).
+- Create a separate key for each integration or use case, and give each key a descriptive name. This lets you rotate or archive one key without affecting others.
+- Where your systems support it, use [OAuth 2.0 or AWS STS Auth](/user-guide/settings/account/api-and-api-keys/api-key-dashboard#authentication-types) instead of Basic Auth.
+- Retire legacy keys after you move each integration to a scoped key. Before you do, check the [partners that depend on the legacy Data API key](/user-guide/settings/account/api-and-api-keys/api-key-dashboard#partners-that-depend-on-the-legacy-data-api-key).
+
+## SDK Authentication
+
+[SDK Authentication](/user-guide/settings/account/security/sdk-authentication) signs every SDK request from a logged-in user with a JSON Web Token (JWT) generated by your server. MoEngage rejects requests with a missing or invalid signature. This prevents bad actors from impersonating your users, sending fake high-value events such as purchases, or creating fraudulent user profiles.
+
+1. Integrate the latest MoEngage SDK with JWT authentication. For more information, refer to [Android](/developer-guide/android-sdk/sdk-integration/advanced-or-optional/jwt-authentication) and [iOS](/developer-guide/ios-sdk/sdk-integration/advanced/jwt-authentication).
+2. Generate an RSA key pair of at least 2048 bits. Store the private key securely on your server, and never expose or hard-code it in your app or website. For more information, refer to [Generate Keys and JWT](/user-guide/settings/account/security/sdk-authentication#generate-keys-and-jwt).
+3. Upload the public key and set the enforcement mode to **Required (Recommended)**. For more information, refer to [Configure SDK Authentication](/user-guide/settings/account/security/sdk-authentication#configure-sdk-authentication).
+
+<Warning>
+Enable **Required (Recommended)** mode only after your updated app has rolled out to most of your users. After this mode is active, data from older app versions without a JWT signature is permanently rejected.
+</Warning>
+
+## Strong Authentication
+
+- Enable **Two Factor Authentication (2FA)** for all MoEngage account users, without exception. This helps you to restrict suspicious login attempts by verifying the identity of the user and making sure that access to the platform is secure. For more information, refer to [2 Step Verification](/user-guide/settings/account/security/2-step-verification-or-two-factor-authentication-2fa).
 - Enable **Single Sign-On (SSO)** access to the MoEngage platform, organization-wide. For more information, refer to [Single Sign-On (SSO)](/user-guide/settings/account/security/single-sign-on-sso).
 
 <Info>
@@ -16,26 +105,7 @@ You might need help from your IT support team to set up SSO. MoEngage supports S
 
 ## Granular Access Controls
 
-- MoEngage allows you provide customized [access, permissions, and privileges](/user-guide/settings/account/team-management/access-roles) for different team members. This helps in restricting every team member from having access to the complete dashboard/database and provides you more control over the information/data distribution.
-- MoEngage allows you  to implement [Campaign Approval Workflows](/user-guide/settings/account/team-management/campaign-approval-workflow) to have better control over the campaigns that are going live. This can help ensure a more secure campaign workflow and avoid breaches in quality and policies.
+- MoEngage allows you to provide customized [access, permissions, and privileges](/user-guide/settings/account/team-management/access-roles) for different team members. This helps in restricting every team member from having access to the complete dashboard or database and provides you more control over the information and data distribution.
+- MoEngage allows you to implement [Campaign Approval Workflows](/user-guide/settings/account/team-management/campaign-approval-workflow) to have better control over the campaigns that are going live. This can help ensure a more secure campaign workflow and avoid breaches in quality and policies.
 
-## Network Restriction
-
-You can [enable IP Whitelisting](/user-guide/settings/account/security/firewall) in your SaaS application account to ensure user authentication from whitelisted IP only.
-
-- You can whitelist your VPN IP to ensure MoEngage SaaS application access is enabled using a trusted network of your choice.
-- If your organization currently does not use a VPN solution, consider adopting Open Source options such as OpenVPN, Pritunl.
-- The IP Whitelisting feature on the MoEngage platform/SaaS application is available only to organizations using an Enterprise license. Please contact your MoEngage Customer Success Account Manager for more details.
-
-## Regular User Access Audits
-
-- Audit the access of all MoEngage account users at least once every 2 weeks.
-- Revoke the access of all unused, unwanted, or off-boarded users.
-- Audit the access, permissions, and privileges of all users from time to time. If they are not required, change their roles to a lower permission level wherever possible.
-- Keep users with  “Admin” and “Manager” roles to a minimum. We recommend you keep only one admin role for each account.
-
-<Warning>
-MoEngage automatically logs you out of your session if your account does not have any activity for one day. To customize the time of your session, please contact the MoEngage Support team.
-</Warning>
-
-For more information and a better understanding of implementing secure access controls, please contact your MoEngage Customer Success Manager (CSM) or the support team.
+For more information and a better understanding of implementing secure access controls, contact your MoEngage Customer Success Manager (CSM) or the MoEngage Support team.
