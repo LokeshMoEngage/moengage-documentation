@@ -121,29 +121,57 @@ paths:
               
       responses:
         '200':
-          description: | 
+          description: |
             Request has been received and processed. The response body contains the status for the overall request and for each individual channel.
+
+            A duplicate request (same `alert_id` and `transaction_id`) received within 5 minutes of an already-accepted request also returns HTTP 200, with `status_code` `200021`. The duplicate is dropped before reaching any channel, so no notification is sent. This is an idempotent acknowledgment, not a failed send. For details, refer to [How are duplicate requests handled?](/api/inform/inform-overview#faqs).
 
             **Note**: Reach out to your Customer Success Manager to enable sending the channel level details as part of your API response.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InformSuccessResponse'
-              example:
-                message: "Successfully Received"
-                request_id: "a1b2c3d4e5f6"
-                SMS:
-                  message: "Successfully sent"
-                  err_code: "NA"
-                  status_code: 200000
-                EMAIL:
-                  message: "Successfully sent"
-                  err_code: "NA"
-                  status_code: 200000
-                PUSH:
-                  message: "Successfully sent"
-                  err_code: "NA"
-                  status_code: 200000
+                oneOf:
+                  - $ref: '#/components/schemas/InformSuccessResponse'
+                  - $ref: '#/components/schemas/InformDuplicateResponse'
+              examples:
+                success:
+                  summary: Successfully Sent
+                  value:
+                    message: "Successfully Received"
+                    request_id: "5f3c9e21-7a4b-4d8e-9c12-6b0e2f7a9d43"
+                    SMS:
+                      message: "Successfully sent"
+                      err_code: "NA"
+                      status_code: 200000
+                    EMAIL:
+                      message: "Successfully sent"
+                      err_code: "NA"
+                      status_code: 200000
+                    PUSH:
+                      message: "Successfully sent"
+                      err_code: "NA"
+                      status_code: 200000
+                successMultiplePushTokens:
+                  summary: Successfully Sent (Multiple Push Tokens)
+                  value:
+                    message: "Successfully Received"
+                    request_id: "5f3c9e21-7a4b-4d8e-9c12-6b0e2f7a9d43"
+                    PUSH:
+                      token1:
+                        message: "Successfully sent"
+                        err_code: "NA"
+                        status_code: 200000
+                      token2:
+                        message: "Unexpected error occurred"
+                        err_code: "Internal Server Error"
+                        status_code: 140109
+                duplicateRequestAcknowledged:
+                  summary: Duplicate Request Acknowledged (Previous Request Processed)
+                  value:
+                    message: "Previous Request Processed"
+                    err_code: "DUPLICATE_REQUEST_RECEIVED"
+                    request_id: "e8d47b10-2c6f-4a93-b5e1-0f9a3c7d2b58"
+                    status_code: 200021
         '400':
           description: Bad Request. Invalid payload format, incorrect JSON, or invalid Alert ID.
           content:
@@ -165,15 +193,16 @@ paths:
                 err_code: "UNAUTHORIZED"
                 status_code: 120001
         '409':
-          description: Duplicate Request. A request with the same `transaction_id` was received within 5 minutes of a previously successful or in-progress request.
+          description: Duplicate Request (in-flight). A request with the same `alert_id` and `transaction_id` was received while the original request was still being processed (an in-flight overlap, usually well under a second). The duplicate is dropped before reaching any channel. For the case where a duplicate arrives after the original request was already accepted, see the `200021` example under the `200` response.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InformErrorResponse'
+                $ref: '#/components/schemas/InformDuplicateResponse'
               example:
-                message: "Duplicate Transaction ID"
+                message: "Duplicate Request"
                 err_code: "DUPLICATE_REQUEST_RECEIVED"
                 status_code: 120105
+                request_id: "e8d47b10-2c6f-4a93-b5e1-0f9a3c7d2b58"
         '429':
           description: Rate Limit Reached. The number of requests per minute has exceeded the rate limit.
           content:
@@ -282,10 +311,11 @@ components:
           description: This is the unique user identifier information you maintain. This information should be passed in the request to facilitate the mapping of the channel events back to the user profile to which this user_id is associated in MoEngage.
         transaction_id:
           type: string
+          maxLength: 350
           description: |
-            This is the unique identifier denoting the transaction for which the Alert is being sent to the user. This information is maintained by the brand and is passed in the request. The maximum length allowed for this field is 50 characters.
+            This is the unique identifier denoting the transaction for which the Alert is being sent to the user. This information is maintained by the brand and is passed in the request. The maximum length allowed for this field is 350 characters.
 
-            The Inform API supports idempotency using this parameter. If a request contains a `transaction_id` and is successful and another request with the same `transaction_id` is received within 5 minutes of the successful request, the new request would be deemed a duplicate one.
+            The Inform API supports idempotency using this parameter. Deduplication is keyed on the combination of `alert_id` and the full `transaction_id`, within a 5-minute window. Transaction IDs that differ at any position are treated as different transactions. If a request is successful and another request with the same `alert_id` and `transaction_id` is received within 5 minutes, the new request is deemed a duplicate and is dropped before reaching any channel. The deduplication window is 5 minutes by default. To change it for your account, raise a request with MoEngage Support. For details on the response returned in each case, refer to [How are duplicate requests handled?](/api/inform/inform-overview#faqs).
         payloads:
           type: object
           description: The payload contains the following channel-level information for all the configured channels.
@@ -307,6 +337,13 @@ components:
         status_code:
           type: integer
 
+    PushPerTokenStatus:
+      type: object
+      additionalProperties:
+        $ref: '#/components/schemas/ChannelStatus'
+      description: |
+        Returned when the user has multiple push tokens. Contains one entry per token (for example, `token1`, `token2`), each with its own `message`, `err_code`, and `status_code`. Check each token entry separately to determine the delivery status for that token. For details, refer to [Responses for users with multiple push tokens](/api/inform/inform-overview#responses-for-users-with-multiple-push-tokens).
+
     InformSuccessResponse:
       type: object
       properties:
@@ -315,12 +352,16 @@ components:
           example: "Successfully Received"
         request_id:
           type: string
+          description: The unique identifier for this request. All Inform API responses return the request ID in the `request_id` field.
         SMS:
           $ref: '#/components/schemas/ChannelStatus'
         EMAIL:
           $ref: '#/components/schemas/ChannelStatus'
         PUSH:
-          $ref: '#/components/schemas/ChannelStatus'
+          description: For a user with a single push token, a flat object with the delivery status. For a user with multiple push tokens, an object containing one entry per token, each with its own delivery status.
+          oneOf:
+            - $ref: '#/components/schemas/ChannelStatus'
+            - $ref: '#/components/schemas/PushPerTokenStatus'
 
     # FIX: Removed hardcoded examples from here so the specific response examples take precedence
     InformErrorResponse:
@@ -332,3 +373,20 @@ components:
           type: string
         status_code:
           type: integer
+
+    InformDuplicateResponse:
+      type: object
+      description: Returned when a duplicate request (same `alert_id` and `transaction_id`) is received within 5 minutes of an already-accepted request, or while the original request is still being processed. The duplicate is dropped before reaching any channel.
+      properties:
+        message:
+          type: string
+          example: "Previous Request Processed"
+        err_code:
+          type: string
+          example: "DUPLICATE_REQUEST_RECEIVED"
+        request_id:
+          type: string
+          description: The unique identifier for this response. To see the request that delivered the notification, open the alert's Logs tab in the dashboard (**Inform** > select the alert > **Logs**).
+        status_code:
+          type: integer
+          example: 200021

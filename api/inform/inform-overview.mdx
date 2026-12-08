@@ -88,9 +88,9 @@ The Reason details are given below with each Reason Code holding specific meanin
 | :---------- | :-------------------------- |
 | 1           | Invalid Credentials         |
 | 2           | Invalid Alert ID            |
-| 3           | Missing Transaction ID      |
-| 4           | Duplicate Transaction ID    |
-| 5           | Long Transaction ID         |
+| 3           | Invalid Transaction ID      |
+| 4           | Long Transaction ID         |
+| 5           | Duplicate Request           |
 | 6           | Invalid Payload             |
 | 7           | Personalisation Attribute   |
 | 9           | Internal Server Error       |
@@ -112,8 +112,8 @@ The list of the payload errors that can occur before accepting the API request a
 | **Authorization Failure**                | This error occurs when invalid authorization details such as App Key (Workspace ID) or Password are shared.  | No Auth values passed.<br />Incorrect Auth Values Passed<br />Incorrect Password shared.<br />No Auth & No Key Passed<br />No App key shared / Empty App Key<br />Incorrect App Key shared | `{"message": "Authorization Failed", "err_code": "UNAUTHORIZED"}`                                                 | Recheck the authorization details listed in Settings / Check if you passed the Test Alert ID on Live Endpoint. |
 | **Invalid Alert ID**                     | This error occurs when an invalid Alert ID or external reference name is shared.                             | Missing Alert ID<br />Alert ID \<24 characters<br />Alert ID \> 24 Characters<br />Invalid Alert ID                                                                                        | `{"message": "Invalid Alert ID", "err_code": "BAD_REQUEST", "status_code": 120002}`                               | Recheck the Alert ID or external reference name listed on the Info page.                                       |
 | **Invalid Transaction ID**               | This error occurs when the Transaction ID is not shared.                                                     | Missing Transaction ID                                                                                                                                                                     | `{"message": "Invalid Transaction ID", "err_code": "BAD_REQUEST", "status_code": 120003}`                         | Share the transaction ID using the key name `transaction_id` as part of the API Call.                          |
-| **Long Transaction ID**                  | This error occurs when the Transaction ID is invalid.                                                        | Long Transaction ID                                                                                                                                                                        | `{"message": "Long Transaction ID", "err_code": "BAD_REQUEST", "status_code": 120004}`                            | Reduce the length of the Transaction ID to 50 characters.                                                      |
-| **Duplicate Transaction ID**             | This error occurs when the currently shared Transaction ID matches the previous one in the last 5 minutes.   | Duplicate Transaction ID                                                                                                                                                                   | `{"message": "Duplicate Transaction ID", "err_code": "DUPLICATE_REQUEST_RECEIVED", "status_code": 120105}`        | Add a unique Transaction ID.                                                                                   |
+| **Long Transaction ID**                  | This error occurs when the Transaction ID exceeds the maximum allowed length.                                | Transaction ID \> 350 characters                                                                                                                                                           | `{"message": "Long Transaction ID", "err_code": "BAD_REQUEST", "status_code": 120004}`                            | Reduce the length of the Transaction ID to 350 characters or fewer.                                            |
+| **Duplicate Request**                    | This error occurs when a request with the same Alert ID and Transaction ID is received while the original request is still being processed (an in-flight overlap, usually well under a second). For duplicates received after the original request is accepted, see [How are duplicate requests handled?](#faqs). | Duplicate request received while the original request is still processing                                                                                                                  | HTTP 409<br />`{"message": "Duplicate Request", "err_code": "DUPLICATE_REQUEST_RECEIVED", "status_code": 120105, "request_id": "e8d47b10-2c6f-4a93-b5e1-0f9a3c7d2b58"}` | Retry with a unique Transaction ID, or wait for the original request to finish processing.                     |
 | **Invalid Payload**                      | This error occurs when the payload is in incorrect JSON format or when incorrect Channel details are shared. | Invalid JSON / Invalid Class<br />Channel Attribute is incorrect / Channel details missing                                                                                                 | `{"message": "Invalid Payload", "err_code": "BAD_REQUEST", "status_code": 120006}`                                | Recheck the JSON format and the Channel details.<br />Sample payload is available on our Info page.            |
 | **Personalisation Attribute Max length** | This error occurs when the Personalization Attribute length is greater than 1500 characters.                 | -                                                                                                                                                                                          | `{"message": "Personalisation attribute limit exceeded - {x}", "err_code": "BAD_REQUEST", "status_code": 120007}` | Reduce the length of the Personalization Attribute to 1500 characters / payload size of \<100 KB               |
 | **Invalid Recipient**                    | This error occurs when the recipient details like mobile number or email address are invalid.                | -                                                                                                                                                                                          | `{"message": "Invalid Recipient", "err_code": "BAD_REQUEST", "status_code": 120012}`                              | Recheck the recipient details in the API call or the User Profile.                                             |
@@ -138,6 +138,34 @@ The list of the payload details that can occur after accepting the API request a
 | **Vendor Unavailable**        | This error occurs when the vendor is not available.                                                                                      | `{"message": "Successfully Received", "request_id": "a1b2c3d4e5f6", "SMS": {"message": "Vendor not available", "err_code": "Vendor Error", "status_code": "150014 / 151014"}}`                                  | NA/MoEngage will retry up to 5 times to submit the message to the vendor.                                              |
 | **Vendor Rejected**           | This error occurs when the vendor rejects the Payload.                                                                                   | `{"message": "Successfully Received", "request_id": "a1b2c3d4e5f6", "SMS": {"message": "Rejected by Vendor with error - {{error from vendor}}", "err_code": "Vendor Error", "status_code": "150015 / 151015"}}` | Resolve the error sent by the vendor and then make the API call.                                                       |
 | **Vendor Accepted**           | This is sent as response when vendor accepts the request.                                                                                | `{"message": "Successfully Received", "request_id": "a1b2c3d4e5f6", "SMS": {"message": "Successfully sent", "err_code": "NA", "status_code": 200000}}`                                                          | -                                                                                                                      |
+| **Duplicate Request (Previous Request Processed)** | This response is returned when a duplicate request (same Alert ID and Transaction ID) is received within 5 minutes after the original request was already accepted. The duplicate is dropped before reaching any channel, so no notification is sent. This is an idempotent acknowledgment, not a failed send. | `{"message": "Previous Request Processed", "err_code": "DUPLICATE_REQUEST_RECEIVED", "request_id": "e8d47b10-2c6f-4a93-b5e1-0f9a3c7d2b58", "status_code": 200021}` | No action needed. To see the request that delivered the notification, open the alert's Logs tab in the dashboard (**Inform** > select the alert > **Logs**). |
+
+<Note>
+  All Inform API responses return the request ID in the `request_id` field.
+</Note>
+
+## Responses for Users with Multiple Push Tokens
+
+When a user has multiple push tokens, the `PUSH` object in the response contains one entry per token (for example, `token1`, `token2`) instead of a single flat result. Each token entry has its own `message`, `err_code`, and `status_code`. Check each token entry separately to determine the delivery status for that token.
+
+```json
+{
+  "message": "Successfully Received",
+  "request_id": "5f3c9e21-7a4b-4d8e-9c12-6b0e2f7a9d43",
+  "PUSH": {
+    "token1": {
+      "message": "Successfully sent",
+      "err_code": "NA",
+      "status_code": 200000
+    },
+    "token2": {
+      "message": "Unexpected error occurred",
+      "err_code": "Internal Server Error",
+      "status_code": 140109
+    }
+  }
+}
+```
 
 ## IP Whitelisting
 
@@ -147,12 +175,39 @@ The list of the payload details that can occur after accepting the API request a
 
 <AccordionGroup>
   <Accordion title="How are duplicate requests handled?" icon="sparkles">
-    A request is deemed a duplicate in the following cases:
+    The Inform API deduplicates requests using the combination of Alert ID and the full Transaction ID, within a 5-minute window. Transaction IDs that differ at any position are treated as different transactions.
 
-    - It is received within 5 minutes of a previously successful request containing the same transaction_id
-    - It is received within 5 minutes of a previous request which is ‘In Progress’ (being processed) and contains the same transaction_id
+    The deduplication window is 5 minutes by default. To change it for your account, raise a request with MoEngage Support.
 
-    Duplicate requests are dropped and not reprocessed.
+    - If a duplicate arrives while the original request is still being processed (an in-flight overlap, usually well under a second), the API returns HTTP 409 with status_code `120105` and message `Duplicate Request`.
+    - If a duplicate arrives after the original request was already accepted, within the 5-minute window, the API returns HTTP 200 with status_code `200021`, message `Previous Request Processed`, and err_code `DUPLICATE_REQUEST_RECEIVED`. This is an idempotent acknowledgment, not a failed send.
+    - After the 5-minute window passes, the same Alert ID and Transaction ID combination is accepted as a new request, and a new notification is sent.
+
+    In both duplicate cases, the request is dropped before reaching any channel. No notification is sent on any channel.
+
+    | Scenario                                                                          | HTTP status | status_code         | Notification sent |
+    | :--------------------------------------------------------------------------------- | :---------- | :------------------- | :------------------ |
+    | First request with a transaction_id                                               | 200         | 200000 per channel   | Yes                |
+    | Same transaction_id while the original request is still processing               | 409         | 120105               | No                 |
+    | Same transaction_id after the original request was accepted, within 5 minutes     | 200         | 200021               | No                 |
+    | Same transaction_id after the 5-minute window                                     | 200         | 200000               | Yes (new send)     |
+    | transaction_id longer than 350 characters                                         | 400         | 120004               | No                 |
+    | transaction_id missing or not a string                                            | 400         | 120003               | No                 |
+
+    Example `200021` response:
+
+    ```json
+    {
+      "message": "Previous Request Processed",
+      "err_code": "DUPLICATE_REQUEST_RECEIVED",
+      "request_id": "e8d47b10-2c6f-4a93-b5e1-0f9a3c7d2b58",
+      "status_code": 200021
+    }
+    ```
+
+    <Note>
+      To see the request that delivered the notification, open the alert's Logs tab in the dashboard (**Inform** > select the alert > **Logs**).
+    </Note>
   </Accordion>
   <Accordion title="What happens when a vendor does not accept requests from MoEngage?" icon="sparkles" iconType="regular">
     When the vendor does not accept requests from MoEngage, MoEngage retries every request a maximum of five times with 200ms exponential backoff.
