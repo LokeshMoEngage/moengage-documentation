@@ -26,7 +26,7 @@ A hard bounce is a permanent failure and occurs when the recipient's email addre
 - **Lack of email list hygiene**: This refers to the fact that the email list is not regularly maintained and may contain outdated or invalid email addresses.
 
 <Info>
-  In MoEngage, any recipients whose emails experience hard bounces are suppressed from all future mailings.
+  In MoEngage, any recipients whose emails experience hard bounces are suppressed from all future mailings, including transactional emails. For more information, see [Bounce Suppression](/user-guide/campaigns-and-channels/email/deliverability/email-delivery-rates#bounce-suppression).
 </Info>
 
 ## Soft Bounce
@@ -48,7 +48,7 @@ A soft bounce is a temporary failure and indicates a temporary issue with email 
       style={{ width:"62%" }}
     />
   - Email vendors (e.g., SendGrid, SES, SparkPost) perform bounce classification (hard bounce vs. soft bounce). MoEngage does not perform this classification internally.
-  - In MoEngage, any recipients whose emails experience soft bounces are not suppressed from future mailings.
+  - In MoEngage, soft bounces don't lead to suppression. For more information, see [Bounce Suppression](/user-guide/campaigns-and-channels/email/deliverability/email-delivery-rates#bounce-suppression).
 </Info>
 
 ## Deferral
@@ -70,6 +70,86 @@ This prompts MoEngage to retry sending these emails until they are successfully 
 
 Lateral bounce is an exceptional case in which the recipient servers initially accept and reject the emails later. This usually occurs due to a misconfiguration in the recipient servers' incoming mail handling settings.
 
+# Bounce Suppression
+
+MoEngage uses bounce data from your email service provider (ESP) to stop sending emails to addresses that can't receive them. Only hard bounces lead to suppression.
+
+<Note>
+  Suppression depends on the ESP reporting the bounce to MoEngage. If you use your own SendGrid account, the event webhook must be enabled with bounces included. If it isn't, nothing is ever suppressed. For more information, see [Configure SendGrid Bounce and Complaint Settings](/user-guide/campaigns-and-channels/email/getting-started-with-email/configure-sendgrid-email-settings#configure-sendgrid-bounce-and-complaint-settings).
+</Note>
+
+## How Hard Bounce Suppression Works
+
+1. MoEngage sends the email request to your ESP.
+2. The recipient's mail server rejects the email permanently and returns a hard bounce to the ESP.
+3. The ESP reports the hard bounce to MoEngage.
+4. MoEngage sets the **Hard Bounce** user attribute to `True` and logs the **Email Bounced** event on the user's profile.
+5. For all future sends, MoEngage checks the user's reachability. Because **Hard Bounce** is `True`, MoEngage suppresses the send and doesn't forward the request to your ESP.
+
+The user stays suppressed until the **Hard Bounce** attribute is reset to `False`. For more information, see [Release a Suppressed Address](/user-guide/campaigns-and-channels/email/deliverability/email-delivery-rates#release-a-suppressed-address).
+
+## Soft Bounces Don't Lead to Suppression
+
+MoEngage never suppresses users because of soft bounces, however many times they occur.
+
+Users who repeatedly soft bounce can still hurt your sender reputation. To stop sending to them, exclude them from your campaign audience:
+
+1. In the **Target Users** step of your campaign, under **Select Audience**, select **Exclude Users**.
+2. Click the **User behavior** tab, leave the condition as **Has Executed**, and select the **Email Soft Bounced** event.
+3. Set the number of times and the period that count as repeated soft bounces for your sending, for example, **at least** 3 times **in the last** 30 days.
+
+To reuse these users across campaigns, save the same filter as a segment. For more information, see [Segment Users Who Bounced, Complained, or Unsubscribed](/user-guide/campaigns-and-channels/email/getting-started-with-email/suppression-updates#segment-users-who-bounced-complained-or-unsubscribed).
+
+## How Hard Bounce, Unsubscribe, and Spam Decide Reachability
+
+MoEngage tracks three suppression signals separately on each user profile, called the BUC (Bounce, Unsubscribe, Complaint) attributes:
+
+- **Hard Bounce**: The user's email address has hard bounced.
+- **Unsubscribe**: The user has unsubscribed from your emails.
+- **Spam**: The user has marked your email as spam.
+
+Each signal is set independently. For example, a hard bounce doesn't mark the user as unsubscribed. MoEngage evaluates the signals before each send, based on the campaign type:
+
+| Campaign type | The user is reachable only if |
+| :- | :- |
+| **Promotional** | **Hard Bounce**, **Unsubscribe**, and **Spam** are all `False`. |
+| **Transactional** | **Hard Bounce** is `False`. **Unsubscribe** and **Spam** are ignored. |
+
+Inform alerts don't check Hard Bounce, Unsubscribe, or Spam. For more information, see [Create Alert](/user-guide/inform/create/create-alert).
+
+Each signal stays `True` until it's reset. For example, a user who marked one of your emails as spam remains unreachable for promotional emails until the **Spam** attribute is reset to `False`.
+
+Hard bounce is the only signal that blocks transactional emails. A hard bounce means the email address is invalid, so the email can't be delivered regardless of the campaign type. Unsubscribe and spam complaints reflect consent for marketing communication, so they don't block essential emails such as one-time passwords (OTPs) or password resets.
+
+<Note>
+  These attributes are one of several reasons a send can be blocked. Frequency capping, Do Not Disturb (DND), Subscription Category opt-outs, and unconfirmed Double Opt-In (DOI) can also block a send. For more information, see [Suppression Updates](/user-guide/campaigns-and-channels/email/getting-started-with-email/suppression-updates#unsubscribe-vs-suppression).
+</Note>
+
+## Release a Suppressed Address
+
+To make a hard-bounced user reachable again, reset the **Hard Bounce** attribute to `False`. MoEngage logs the **Email Bounce Reset** event when the attribute changes from `True` to `False`. You can reset it in the following ways:
+
+- **Suppression Management**: Upload a CSV file with the **Bounce** column set to `false` for the user. For the file format, see [Suppression Updates](/user-guide/campaigns-and-channels/email/getting-started-with-email/suppression-updates#bulk-import-of-users).
+- **Data updates**: Update the attribute through User Import or the Server-to-Server (S2S) Data API. These methods don't generate events, so use Suppression Management if you need an audit trail.
+- **Email address change**: If the user's email address changes, MoEngage resets **Hard Bounce** to `False`.
+
+For promotional emails, the user is reachable only when **Unsubscribe** and **Spam** are also `False`.
+
+<Warning>
+  Reset a hard bounce only if you're sure that the email address is now valid. Sending to addresses that previously hard bounced can cause more bounces and spam trap hits, and damage your sender reputation. For more information, see [Avoid Spam Traps](/user-guide/campaigns-and-channels/email/deliverability/avoid-spam-traps).
+</Warning>
+
+## Bounce Suppression and Test Emails
+
+A test email fails with the **MoEngage suppression or User not found** error if the chosen user is suppressed:
+
+- For promotional campaigns, the test fails if **Hard Bounce**, **Unsubscribe**, or **Spam** is `True`.
+- For transactional campaigns, the test fails only if **Hard Bounce** is `True`.
+
+If you test with a custom segment, you don't get this error for hard-bounced users. These users aren't part of the segment results, so MoEngage has no user to show the error against.
+
+Test emails don't update reachability attributes. Only live campaigns do. For more information, see [Test Email Campaign](/user-guide/campaigns-and-channels/email/create/test-email-campaign).
+
 # Improve Delivery Rates
 
 Hard and soft bounces are the primary reasons behind low delivery rates; decreasing their number helps improve your delivery rates.
@@ -78,7 +158,7 @@ Hard and soft bounces are the primary reasons behind low delivery rates; decreas
 
 Perform the following steps to reduce hard bounces:
 
-- **Verify the auto-suppression mechanism**: An auto-suppression mechanism is a system or process implemented by email service providers (ESP) to suppress or stop automatically sending emails to bounced recipients. Verify that the auto-suppression mechanism for hard bounces works as expected.
+- **Verify that bounce events reach MoEngage**: MoEngage suppresses hard-bounced users based on the **Hard Bounce** attribute, which is set only when your ESP reports the bounce. Check that bounce events reach MoEngage and set the attribute. For more information, see [Bounce Suppression](/user-guide/campaigns-and-channels/email/deliverability/email-delivery-rates#bounce-suppression).
 - **Check the email list collection points**: For new customers, secure your email list collection points to ensure that valid email addresses are collected. You can use double opt-ins or captchas in the sign-up form or ask the customer to re-enter the email address to avoid typos.
 - **Remove unengaged users**: After some inactivity (approximately 9 months), remove these users regardless of whether their email addresses are valid.
 - **Clean the database**: Cleaning the database using a third-party service is effective if you haven't sent emails in a long time or have offline signups.
