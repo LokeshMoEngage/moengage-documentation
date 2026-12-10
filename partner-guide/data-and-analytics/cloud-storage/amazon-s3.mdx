@@ -53,7 +53,7 @@ Select the authentication method that matches how you plan to use the connection
   The policies in this guide restrict your bucket so that MoEngage can reach it only from MoEngage's network. Copy these values before you start, so you can paste them into the policies as you go:
 
   - **MoEngage IP addresses**: All the IP addresses listed for your data center under [Data Transfer](/user-guide/settings/account/security/ip-whitelisting-in-moengage#data-transfer).
-  - **MoEngage S3 VPC Endpoint ID**: Shown on the **Add Connection** form (see [Step 3: Connect Amazon S3 on the App Marketplace](#step-3-connect-amazon-s3-on-the-app-marketplace)).
+  - **MoEngage VPC ID** (a VPC endpoint ID that starts with `vpce-`): Shown on the **Add Connection** form (see [Step 3: Connect Amazon S3 on the App Marketplace](#step-3-connect-amazon-s3-on-the-app-marketplace)). If you don't see this field on your connection form, contact your MoEngage Customer Success Manager (CSM).
 
   MoEngage reaches your bucket through its public IP addresses when your bucket is in a different AWS region than your data center, and through its private S3 endpoint when your bucket is in the same region. Every policy in this guide allows both paths.
 </Info>
@@ -70,7 +70,7 @@ Select the authentication method that matches how you plan to use the connection
     <Info>
       **Where to find these values**
 
-      In MoEngage, go to **App marketplace** \> **Amazon S3** \> **Integrate** \> **Add Connection**. The **MoEngage AWS Account ARN** and your workspace's **MoEngage External ID** appear on the **Add Connection** form (see [Step 3: Connect Amazon S3 on the App Marketplace](#step-3-connect-amazon-s3-on-the-app-marketplace)). Copy them before you configure AWS. The form also shows the **MoEngage S3 VPC Endpoint ID** that you use in the network restriction policy later in this step.
+      In MoEngage, go to **App marketplace** \> **Amazon S3** \> **Integrate** \> **Add Connection**. The **MoEngage AWS Account ARN** and your workspace's **MoEngage External ID** appear on the **Add Connection** form (see [Step 3: Connect Amazon S3 on the App Marketplace](#step-3-connect-amazon-s3-on-the-app-marketplace)). Copy them before you configure AWS. The form also shows the **MoEngage VPC ID** that you use in the network restriction policy later in this step.
     </Info>
 
     ![Add Connection form highlighting the MoEngage AWS Account ARN and MoEngage External ID fields](/images/s3-cross-1.png)
@@ -113,7 +113,7 @@ Select the authentication method that matches how you plan to use the connection
 
     1. Open the role, go to the **Permissions** tab, and click **Add permissions** \> **Create inline policy**.
     2. Select the **JSON** editor and paste the following policy.
-    3. Replace `<INSERTBUCKETNAME>` with your bucket name, `<MoEngage IPs for your data center>` with the IP addresses you copied (one entry per address), and `<MoEngage S3 VPC Endpoint ID>` with the endpoint ID.
+    3. Replace `<INSERTBUCKETNAME>` with your bucket name, `<MoEngage IPs for your data center>` with the IP addresses you copied (one entry per address), and `<MoEngage VPC ID>` with the **MoEngage VPC ID** from the connection form. If you don't see it, contact your MoEngage Customer Success Manager (CSM).
     4. Click **Next**, name the policy (for example, `moe-s3-network-restriction`), and click **Create policy**.
 
     ```json
@@ -141,7 +141,7 @@ Select the authentication method that matches how you plan to use the connection
               ]
             },
             "StringNotEquals": {
-              "aws:SourceVpce": "<MoEngage S3 VPC Endpoint ID>"
+              "aws:SourceVpce": "<MoEngage VPC ID>"
             }
           }
         }
@@ -170,7 +170,7 @@ Select the authentication method that matches how you plan to use the connection
 
     1. Open the user, go to the **Permissions** tab, and click **Add permissions** \> **Create inline policy**.
     2. Select the **JSON** editor and paste the following policy.
-    3. Replace `<INSERTBUCKETNAME>` with your bucket name, `<MoEngage IPs for your data center>` with the IP addresses you copied (one entry per address), and `<MoEngage S3 VPC Endpoint ID>` with the endpoint ID.
+    3. Replace `<INSERTBUCKETNAME>` with your bucket name, `<MoEngage IPs for your data center>` with the IP addresses you copied (one entry per address), and `<MoEngage VPC ID>` with the **MoEngage VPC ID** from the connection form. If you don't see it, contact your MoEngage Customer Success Manager (CSM).
     4. Click **Next**, name the policy (for example, `moe-s3-network-restriction`), and click **Create policy**.
 
     ```json
@@ -196,7 +196,7 @@ Select the authentication method that matches how you plan to use the connection
               ]
             },
             "StringNotEquals": {
-              "aws:SourceVpce": "<MoEngage S3 VPC Endpoint ID>"
+              "aws:SourceVpce": "<MoEngage VPC ID>"
             }
           }
         }
@@ -230,7 +230,7 @@ Select the authentication method that matches how you plan to use the connection
 
     1. Open the **AWS Management Console** \> **S3**, select your bucket, and go to **Permissions** \> **Bucket policy** \> **Edit**.
     2. Add the following two statements. If your bucket already has a policy, add them to the existing `Statement` array instead of replacing it. Replace `<INSERTPOLICYID>` and `<INSERTSID>` with values of your choice (any unique identifiers), and `<INSERTBUCKETNAME>` with your bucket name. Replace both **Principal** ARNs with the export role ARN for your data center from the table above.
-    3. In the `Deny` statement, replace `<MoEngage IPs for your data center>` with the IP addresses you copied (one entry per address) and `<MoEngage S3 VPC Endpoint ID>` with the endpoint ID.
+    3. In the `Deny` statement, replace `<MoEngage IPs for your data center>` with the IP addresses you copied (one entry per address) and `<MoEngage VPC ID>` with the **MoEngage VPC ID** from the connection form. If you don't see it, contact your MoEngage Customer Success Manager (CSM).
 
     ```json wrap
     {
@@ -267,7 +267,7 @@ Select the authentication method that matches how you plan to use the connection
               ]
             },
             "StringNotEquals": {
-              "aws:SourceVpce": "<MoEngage S3 VPC Endpoint ID>"
+              "aws:SourceVpce": "<MoEngage VPC ID>"
             }
           }
         }
@@ -449,7 +449,7 @@ To connect your S3 bucket in the MoEngage dashboard:
    | **Bucket name** | Yes | Type the exact name of your Amazon S3 bucket. MoEngage uses this name to route imports and exports. |
    | **Bucket region** | Optional | Select the AWS region hosting your target S3 bucket from the drop-down list. |
    | **Authentication method** | Yes | Select an option to connect MoEngage with Amazon S3: <ul><li>**Cross account role**: Allows MoEngage to access your S3 bucket for imports and exports by assuming an IAM Role in your AWS account. This option increases security by eliminating long-term credential storage.</li><li>**Access key \[Imports\]**: Authenticates imports using static programmatic AWS credentials (Access Key ID and Secret Key).</li><li>**IAM Policy \[Exports\]**: Uses resource-level S3 bucket policies to authorize automated exports from MoEngage.</li></ul> |
-   | **MoEngage S3 VPC Endpoint ID** | Read-Only | Displays the ID of the MoEngage S3 endpoint for your data center. Copy this value into the network restriction policy in [Step 1: Set Up Authentication](#step-1-set-up-authentication). This field appears for every authentication method. |
+   | **MoEngage VPC ID** | Read-Only | Displays the ID of the MoEngage S3 endpoint for your data center. Copy this value into the network restriction policy in [Step 1: Set Up Authentication](#step-1-set-up-authentication). This field appears for every authentication method. If your form doesn't show it, your workspace uses the older connection form; contact your CSM. |
 6. Complete the fields for your authentication method:
 
    <Tabs>
@@ -503,7 +503,7 @@ MoEngage reaches your bucket through its public IP addresses when your bucket is
 </Warning> */}
 
 1. Copy the IP addresses listed for your data center under [Data Transfer](/user-guide/settings/account/security/ip-whitelisting-in-moengage#data-transfer).
-2. Copy the **MoEngage S3 VPC Endpoint ID** shown on the Amazon S3 connection form.
+2. Copy the **MoEngage VPC ID** shown on the Amazon S3 connection form. If you don't see it, contact your MoEngage Customer Success Manager (CSM).
 3. Add the `Deny` statement for your authentication method, as shown in the tabs below. Replace the placeholders with the values you copied, one IP address per entry, and `<INSERTBUCKETNAME>` with your bucket name.
 4. Open the connection in MoEngage and click **Test** to confirm access.
 
@@ -533,7 +533,7 @@ MoEngage reaches your bucket through its public IP addresses when your bucket is
           ]
         },
         "StringNotEquals": {
-          "aws:SourceVpce": "<MoEngage S3 VPC Endpoint ID>"
+          "aws:SourceVpce": "<MoEngage VPC ID>"
         }
       }
     }
@@ -562,7 +562,7 @@ MoEngage reaches your bucket through its public IP addresses when your bucket is
           ]
         },
         "StringNotEquals": {
-          "aws:SourceVpce": "<MoEngage S3 VPC Endpoint ID>"
+          "aws:SourceVpce": "<MoEngage VPC ID>"
         }
       }
     }
@@ -590,7 +590,7 @@ MoEngage reaches your bucket through its public IP addresses when your bucket is
           ]
         },
         "StringNotEquals": {
-          "aws:SourceVpce": "<MoEngage S3 VPC Endpoint ID>"
+          "aws:SourceVpce": "<MoEngage VPC ID>"
         }
       }
     }
