@@ -1,6 +1,7 @@
 ---
 title: "Push Handled by Application"
 description: "Handle push notification display and tracking yourself using the MoEngage iOS SDK messaging APIs."
+keywords: "iOS push self handled, logNotificationReceived, logNotificationClicked, isPushFromMoEngage, notification service extension, NSE impression tracking"
 ---
 
 <Info>
@@ -8,81 +9,224 @@ description: "Handle push notification display and tracking yourself using the M
 
   - **General Messaging:** Supported from version 9.13.0
   - **Background Updates (Self handled):** Supported from version 10.10.0
+  - **Typed task callbacks:** Supported from version 11.0.0
 </Info>
+
+When your application displays push notifications itself instead of handing them to the MoEngage SDK, the SDK cannot track impressions and clicks automatically. Use the APIs on this page to report those events so campaign analytics stay accurate.
+
+## Prerequisites
+
+- A Notification Service Extension added to your project, with an App Group shared between the app and the extension. For setup steps, see [Implement Notification Service Extension (NSE)](/developer-guide/ios-sdk/push/basic/ios-push-integration-tutorial#step-1-implement-notification-service-extension-nse).
+- AppDelegate swizzling disabled, with `MoEngageAppDelegateProxyEnabled` set to `false` in your `Info.plist`, so your own delegate methods receive the notification callbacks. See [App Delegate Method Swizzling](/developer-guide/ios-sdk/push/basic/ios-push-integration-tutorial#app-delegate-method-swizzling).
 
 ## Track Notification Received
 
-Call SDK's **_logNotificationReceived(withPayload: )_** function to track notification received impression as shown below.
+Call `logNotificationReceived(withPayload:)` from your Notification Service Extension to track the received impression.
 
-<Note>
-  If you have configured a [Notification Service Extension](/developer-guide/ios-sdk/push/basic/ios-push-integration-tutorial#step-1-implement-notification-service-extension-nse), the SDK tracks impressions from the extension for all display notifications, both text-only and rich. You don't need to call `logNotificationReceived(withPayload:)` for these notifications.
-
-  Silent Background Update payloads don't go through the extension, so you must call this method explicitly. Refer to [Handling Background Updates (Self-Handled)](#handling-background-updates-self-handled).
-</Note>
+<Warning>
+  Call this method only when your extension handles the notification without handing it to MoEngage. If your extension passes the request to `MoEngageSDKRichNotification.handle(richNotificationRequest:withContentHandler:)`, the SDK already tracks the impression.
+</Warning>
 
 <CodeGroup>
 
-```swift Swift wrap
-MoEngageSDKMessaging.sharedInstance.logNotificationReceived(withPayload:notification.request.content.userInfo) {
-    // updated content in contentHandler here 
+```swift NotificationService.swift wrap
+import UserNotifications
+import MoEngageSDK
+import MoEngageRichNotification
+
+class NotificationService: UNNotificationServiceExtension {
+
+    var contentHandler: ((UNNotificationContent) -> Void)?
+    var bestAttemptContent: UNMutableNotificationContent?
+
+    override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
+        self.contentHandler = contentHandler
+        self.bestAttemptContent = (request.content.mutableCopy() as? UNMutableNotificationContent)
+
+        // Use the same App Group ID that you set on MoEngageSDKConfig in the app target.
+        MoEngageSDKRichNotification.setAppGroupID("group.com.yourcompany.appname")
+
+        let payload = request.content.userInfo
+
+        guard MoEngageSDKMessaging.sharedInstance.isPushFromMoEngage(withPayload: payload) else {
+            // Not a MoEngage notification. Hand the request to your other push
+            // provider's extension handling here instead of delivering it as is.
+            contentHandler(self.bestAttemptContent ?? request.content)
+            return
+        }
+
+        MoEngageSDKMessaging.sharedInstance.logNotificationReceived(withPayload: payload)
+            .onSuccess { _ in
+                contentHandler(self.bestAttemptContent ?? request.content)
+            }
+            .onFailure { failure in
+                // Deliver the notification even if the impression was not logged.
+                print("MoEngage : impression not logged : \(failure.message)")
+                contentHandler(self.bestAttemptContent ?? request.content)
+            }
+    }
+
+    override func serviceExtensionTimeWillExpire() {
+        // Called when the extension runs out of time. Deliver the best attempt so far.
+        if let contentHandler = contentHandler, let bestAttemptContent = bestAttemptContent {
+            contentHandler(bestAttemptContent)
+        }
+    }
 }
 ```
 
 
-```objective-c Objective C wrap
-[[MoEngageSDKMessaging sharedInstance] logNotificationReceivedWithPayload:notification.request.content.userInfo completion: ^(void) {
-    // updated content in contentHandler here
-}];
+```objective-c NotificationService.m wrap
+#import "NotificationService.h"
+#import <UserNotifications/UserNotifications.h>
+@import MoEngageSDK;
+@import MoEngageRichNotification;
+
+@interface NotificationService ()
+@property (nonatomic, strong) void (^contentHandler)(UNNotificationContent *contentToDeliver);
+@property (nonatomic, strong) UNMutableNotificationContent *bestAttemptContent;
+@end
+
+@implementation NotificationService
+
+- (void)didReceiveNotificationRequest:(UNNotificationRequest *)request withContentHandler:(void (^)(UNNotificationContent * _Nonnull))contentHandler {
+    self.contentHandler = contentHandler;
+    self.bestAttemptContent = [request.content mutableCopy];
+
+    // Use the same App Group ID that you set on MoEngageSDKConfig in the app target.
+    [MoEngageSDKRichNotification setAppGroupID:@"group.com.yourcompany.appname"];
+
+    NSDictionary *payload = request.content.userInfo;
+
+    if (![[MoEngageSDKMessaging sharedInstance] isPushFromMoEngageWithPayload:payload]) {
+        // Not a MoEngage notification. Hand the request to your other push
+        // provider's extension handling here instead of delivering it as is.
+        contentHandler(self.bestAttemptContent);
+        return;
+    }
+
+    MoEngageLogNotificationTask *task = [[MoEngageSDKMessaging sharedInstance] logNotificationReceivedWithPayload:payload];
+    [task onSuccess:^(id _Nonnull result) {
+        contentHandler(self.bestAttemptContent);
+    }];
+    [task onFailure:^(MoEngageRequestFailure * _Nonnull failure) {
+        // Deliver the notification even if the impression was not logged.
+        NSLog(@"MoEngage : impression not logged : %@", failure.message);
+        contentHandler(self.bestAttemptContent);
+    }];
+}
+
+- (void)serviceExtensionTimeWillExpire {
+    // Called when the extension runs out of time. Deliver the best attempt so far.
+    self.contentHandler(self.bestAttemptContent);
+}
+
+@end
 ```
 
 </CodeGroup>
 
 ## Track Notification Click
 
-To track the notification clicked event using the payload, call the SDK's **_logNotificationClicked_** function, as shown below.
-
-<CodeGroup>
-
-```swift Swift wrap
-MoEngageSDKMessaging.sharedInstance.logNotificationClicked(withPayload: notification.request.content.userInfo)
-```
-
-
-```objective-c Objective C wrap
-[[MoEngageSDKMessaging sharedInstance] logNotificationClickedWithPayload:notification.request.content.userInfo];
-```
-
-</CodeGroup>
-
-To accurately track clicks or dismissals, use the **_logNotificationClicked(withResponse: )_** method.
-
-<CodeGroup>
-
-```swift Swift wrap
-MoEngageSDKMessaging.sharedInstance.logNotificationClicked(withResponse: UNNotificationResponse)
-```
-
-</CodeGroup>
+Call `logNotificationClicked(withResponse:)` from `userNotificationCenter(_:didReceive:withCompletionHandler:)` in your app target. The `UNNotificationResponse` carries the action identifier, so this variant distinguishes a click from a dismissal. Use `logNotificationClicked(withPayload:)` only when you have the payload but not the response.
 
 <Note>
-  **Note**
-
-  To use above functions, Appdelegate swizzling should be disabled. To see how to disable swizzling, please see the [link](https://www.moengage.com/docs/developer-guide/ios-sdk/push/basic/ios-push-integration-tutorial#app-delegate-method-swizzling).
+  Both `logNotificationClicked` variants are annotated `@available(iOSApplicationExtension, unavailable)`. They do not compile inside a Notification Service Extension or any other app extension, so clicks must be tracked from the app target.
 </Note>
-
-## Validate if the notification belongs to MoEngage
-
-Call SDK's **_isPushFromMoEngage(withPayload:)_** function to validate if the notification belongs to MoEngage as shown below:
 
 <CodeGroup>
 
-```swift Swift wrap
- let isPushFromMoEngage = MoEngageSDKMessaging.sharedInstance.isPushFromMoEngage(withPayload: notification.request.content.userInfo))
+```swift AppDelegate.swift wrap
+import UIKit
+import UserNotifications
+import MoEngageSDK
+
+class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let payload = response.notification.request.content.userInfo
+
+        guard MoEngageSDKMessaging.sharedInstance.isPushFromMoEngage(withPayload: payload) else {
+            // Not a MoEngage notification. Forward the response to your other
+            // push provider's click handling here.
+            completionHandler()
+            return
+        }
+
+        // Tracks a click or a dismissal, based on the action identifier in the response.
+        // Make sure to initialize the MoEngage SDK before calling this.
+        MoEngageSDKMessaging.sharedInstance.logNotificationClicked(withResponse: response)
+
+        // Handle the deep link or in-app navigation yourself.
+        // self.handleNotificationAction(payload)
+
+        completionHandler()
+    }
+}
 ```
 
 
-```objective-c Objective C wrap
-BOOL isPushFromMoEngage = [[MoEngageSDKMessaging sharedInstance] isPushFromMoEngageWithPayload:notification.request.content.userInfo];
+```objective-c AppDelegate.m wrap
+#import "AppDelegate.h"
+#import <UIKit/UIKit.h>
+#import <UserNotifications/UserNotifications.h>
+@import MoEngageSDK;
+
+@interface AppDelegate () <UNUserNotificationCenterDelegate>
+@end
+
+@implementation AppDelegate
+
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    [UNUserNotificationCenter currentNotificationCenter].delegate = self;
+    return YES;
+}
+
+- (void)userNotificationCenter:(UNUserNotificationCenter *)center didReceiveNotificationResponse:(UNNotificationResponse *)response withCompletionHandler:(void (^)(void))completionHandler {
+    NSDictionary *payload = response.notification.request.content.userInfo;
+
+    if (![[MoEngageSDKMessaging sharedInstance] isPushFromMoEngageWithPayload:payload]) {
+        // Not a MoEngage notification. Forward the response to your other
+        // push provider's click handling here.
+        completionHandler();
+        return;
+    }
+
+    // Tracks a click or a dismissal, based on the action identifier in the response.
+    // Make sure to initialize the MoEngage SDK before calling this.
+    [[MoEngageSDKMessaging sharedInstance] logNotificationClickedWithResponse:response];
+
+    // Handle the deep link or in-app navigation yourself.
+    // [self handleNotificationAction:payload];
+
+    completionHandler();
+}
+
+@end
+```
+
+</CodeGroup>
+
+## Validate if the Notification Belongs to MoEngage
+
+Call `isPushFromMoEngage(withPayload:)` before you report an event or apply MoEngage-specific handling, so notifications from other providers are left alone. The snippets above use it as a guard in both the extension and the app target. Call it on its own when you only need the check:
+
+<CodeGroup>
+
+```swift NotificationService.swift wrap
+let payload = request.content.userInfo
+let isPushFromMoEngage = MoEngageSDKMessaging.sharedInstance.isPushFromMoEngage(withPayload: payload)
+```
+
+
+```objective-c NotificationService.m wrap
+NSDictionary *payload = request.content.userInfo;
+BOOL isPushFromMoEngage = [[MoEngageSDKMessaging sharedInstance] isPushFromMoEngageWithPayload:payload];
 ```
 
 </CodeGroup>
@@ -96,65 +240,102 @@ BOOL isPushFromMoEngage = [[MoEngageSDKMessaging sharedInstance] isPushFromMoEng
   - **Payload Identifier:** The SDK identifies these payloads by checking for `nt: sh_b` inside the `moeFeatures` dictionary.
 </Note>
 
-The **Background Update** template allows you to send silent data payloads to your application. Because these notifications do not display a UI, the MoEngage SDK provides a specific helper method to identify them so you can execute custom background logic.
+The **Background Update** template sends silent data payloads to your application. Because these notifications do not display a UI, the MoEngage SDK provides a specific helper method to identify them so you can run custom background logic.
 
-For more information on the payload structure and available keys, refer to [Background Update Templates](https://www.moengage.com/docs/user-guide/campaigns-and-channels/mobile-push/create/push-templates#background-update).
+For more information on the payload structure and available keys, refer to [Push Template Types](/user-guide/campaigns-and-channels/mobile-push/create/push-templates#push-template-types).
 
 <Info>
   **Implementation Note**
 
-  Background updates must be handled in the `didReceiveRemoteNotification` fetch completion handler. You must also call `logNotificationReceived` manually to ensure these silent events are recorded in your analytics.
+  Handle background updates in the `didReceiveRemoteNotification` fetch completion handler in your app target, not in the Notification Service Extension. Silent payloads do not reach the extension. Call `logNotificationReceived` manually so these events are recorded in your analytics.
 </Info>
 
 <CodeGroup>
 
-```swift Swift wrap
-func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+```swift AppDelegate.swift wrap
+import UIKit
+import UserNotifications
+import MoEngageSDK
 
-// 1. Check if it's a MoEngage Background Update payload
-if MoEngageSDKMessaging.sharedInstance.isSelfHandledBackgroundNotification(payload: userInfo) {
-    
-    // 2. Log notification received impression manually
-    MoEngageSDKMessaging.sharedInstance.logNotificationReceived(withPayload: userInfo) {
-        
-        // 3. Execute your custom background logic here (e.g., sync data, logout)
-        // self.handleCustomBackgroundLogic(userInfo)
-        
-        // 4. Always call the completion handler
-        completionHandler(.newData)
+class AppDelegate: UIResponder, UIApplicationDelegate {
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+
+        // 1. Check if it is a MoEngage Background Update payload.
+        if MoEngageSDKMessaging.sharedInstance.isSelfHandledBackgroundNotification(payload: userInfo) {
+
+            // 2. Log the notification received impression manually.
+            MoEngageSDKMessaging.sharedInstance.logNotificationReceived(withPayload: userInfo)
+                .onSuccess { _ in
+                    // 3. Run your custom background logic here, for example sync data or log out.
+                    // self.handleCustomBackgroundLogic(userInfo)
+
+                    // 4. Always call the completion handler.
+                    completionHandler(.newData)
+                }
+                .onFailure { _ in
+                    completionHandler(.failed)
+                }
+        } else {
+            // Forward standard MoEngage or other push notifications.
+            MoEngageSDKMessaging.sharedInstance.didReceieveNotification(inApplication: application, withInfo: userInfo)
+            completionHandler(.noData)
+        }
     }
-} else {
-    // Handle standard MoEngage or other push notifications
-    MoEngageSDKMessaging.sharedInstance.didReceieveNotification(inApplication: application, withInfo: userInfo)
-}
-
-
 }
 ```
 
 
-```objective-c Objective C wrap
+```objective-c AppDelegate.m wrap
+#import "AppDelegate.h"
+#import <UIKit/UIKit.h>
+#import <UserNotifications/UserNotifications.h>
+@import MoEngageSDK;
+
+@implementation AppDelegate
+
 - (void)application:(UIApplication *)application didReceiveRemoteNotification:(NSDictionary *)userInfo fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
 
-// 1. Check if it's a MoEngage Background Update payload
-if ([[MoEngageSDKMessaging sharedInstance] isSelfHandledBackgroundNotificationWithPayload:userInfo]) {
-    
-    // 2. Log notification received impression manually
-    [[MoEngageSDKMessaging sharedInstance] logNotificationReceivedWithPayload:userInfo completion:^{
-        
-        // 3. Execute your custom background logic here (e.g., sync data, logout)
-        // [self handleCustomBackgroundLogic:userInfo];
-        
-        // 4. Always call the completion handler
-        completionHandler(UIBackgroundFetchResultNewData);
-    }];
-} else {
-    // Handle standard MoEngage or other push notifications
-    [[MoEngageSDKMessaging sharedInstance] didReceieveNotificationInApplication:application withInfo:userInfo];
+    // 1. Check if it is a MoEngage Background Update payload.
+    if ([[MoEngageSDKMessaging sharedInstance] isSelfHandledBackgroundNotificationWithPayload:userInfo]) {
+
+        // 2. Log the notification received impression manually.
+        MoEngageLogNotificationTask *task = [[MoEngageSDKMessaging sharedInstance] logNotificationReceivedWithPayload:userInfo];
+        [task onSuccess:^(id _Nonnull result) {
+            // 3. Run your custom background logic here, for example sync data or log out.
+            // [self handleCustomBackgroundLogic:userInfo];
+
+            // 4. Always call the completion handler.
+            completionHandler(UIBackgroundFetchResultNewData);
+        }];
+        [task onFailure:^(MoEngageRequestFailure * _Nonnull failure) {
+            completionHandler(UIBackgroundFetchResultFailed);
+        }];
+    } else {
+        // Forward standard MoEngage or other push notifications.
+        [[MoEngageSDKMessaging sharedInstance] didReceieveNotificationInApplication:application withInfo:userInfo];
+        completionHandler(UIBackgroundFetchResultNoData);
+    }
 }
 
-
-}
+@end
 ```
 
 </CodeGroup>
+
+## Observe Tracking Success or Failure
+
+Starting with iOS SDK [11.0.0](/release-notes/sdks/ios#22nd-july-2026), `logNotificationReceived(withPayload:)`, `logNotificationClicked(withPayload:)`, and `logNotificationClicked(withResponse:)` return a `MoEngageLogNotificationTask` instead of `Void`. Attach `.onSuccess` and `.onFailure`, or await the async `result()` method, to observe the outcome of an individual call. Both handlers are invoked on the main thread. The return value is marked `@discardableResult`, so direct calls that ignore it compile unchanged.
+
+For `logNotificationReceived(withPayload:)`, a success callback means the impression was accepted into local batch storage, not that it reached MoEngage servers. For the `logNotificationClicked` variants, a success callback means only that the SDK accepted the call; the click event is tracked after the callback fires. These variants also report success without tracking anything for non-MoEngage and silent payloads.
+
+A failure callback provides a `MoEngageRequestFailure` with a `reason` and a `message`. For `logNotificationReceived(withPayload:)`, the failure reasons are:
+
+- **SDK not initialized:** `failure.reason.code` is `.sdkNotInitialized` when no initialized SDK instance matches the workspace in the payload.
+- **Duplicate impression:** `failure.reason` is a `MoEngageMessagingRequestFailureReason` whose `moduleCode` is `.duplicateImpression` when the same payload was already tracked in an earlier call. In this case `failure.reason.code` is `.unknownError`, so check `moduleCode` rather than `code`. A duplicate impression isn't an integration error, and you can usually ignore it.
+
+<Warning>
+  `logNotificationReceived(withPayload:completion:)` is deprecated. Replace it with `logNotificationReceived(withPayload:)` and attach both `.onSuccess` and `.onFailure`.
+
+  Move the work you previously did in the completion block into `.onSuccess`. Wherever that work calls `contentHandler` or `completionHandler`, call it from `.onFailure` too. The two handlers are mutually exclusive, so a call that attaches only `.onSuccess` leaves the notification undelivered whenever the impression fails to log.
+</Warning>
