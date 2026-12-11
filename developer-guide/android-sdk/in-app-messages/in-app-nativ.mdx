@@ -111,6 +111,28 @@ MoEInAppHelper.getInstance().showNudge(context);
 
 </CodeGroup>
 
+## Show a Nudge at a Specific Position
+
+To restrict a nudge to a specific screen position, use the [_showNudge(context, InAppPosition)_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/show-nudge.html) overload. Supported `InAppPosition` values are `ANY`, `TOP`, `BOTTOM`, `BOTTOM_LEFT`, and `BOTTOM_RIGHT`.
+
+<CodeGroup>
+
+```kotlin Kotlin wrap
+import com.moengage.inapp.MoEInAppHelper
+import com.moengage.inapp.model.enums.InAppPosition
+
+MoEInAppHelper.getInstance().showNudge(context, InAppPosition.BOTTOM)
+```
+
+```java Java
+import com.moengage.inapp.MoEInAppHelper;
+import com.moengage.inapp.model.enums.InAppPosition;
+
+MoEInAppHelper.getInstance().showNudge(context, InAppPosition.BOTTOM);
+```
+
+</CodeGroup>
+
 ## Handling Configuration change
 
 Starting SDK version **11.4.00,** HTML in-apps are supported in both portrait and landscape modes. Native in-apps are supported in portrait mode only: if the orientation changes while a native in-app is displayed, the in-app disappears and the campaign reports `ORIENTATION_NOT_SUPPORTED`. SDK internally handles in-app display on orientation change when the activity restart is handled by the system.
@@ -353,25 +375,51 @@ Self-handled In-Apps are messages that the SDK delivers to the application, and 
 
 ### Single Self-Handled InApps
 
-To get the self-handled in-app, use the below API.
+To get the self-handled in-app, use the [_getSelfHandledInApp(context, onSuccess, onFailure)_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/get-self-handled-in-app.html) API, available since SDK version **9.10.0**. Call it in the _onResume()_ of your Fragment or _onStart()_ of your Activity.
+
+The call is asynchronous. When no eligible campaign is available, `data` in the `onSuccess` callback is `null`; handle this case before rendering the campaign.
 
 <CodeGroup>
 
 ```kotlin Kotlin wrap
-MoEInAppHelper.getInstance().getSelfHandledInApp(context, listener)
+import com.moengage.inapp.MoEInAppHelper
+
+MoEInAppHelper.getInstance().getSelfHandledInApp(
+    context,
+    onSuccess = { data ->
+        if (data == null) {
+            // No eligible self-handled campaign
+            return@getSelfHandledInApp
+        }
+        // Render the campaign using data.campaign
+    },
+    onFailure = { error ->
+    }
+)
 ```
 
 
 ```java Java
-MoEInAppHelper.getInstance().getSelfHandledInApp(context, listener);
+import com.moengage.inapp.MoEInAppHelper;
+
+MoEInAppHelper.getInstance().getSelfHandledInApp(
+        context,
+        data -> {
+            if (data == null) {
+                // No eligible self-handled campaign
+                return;
+            }
+            // Render the campaign using data.getCampaign()
+        },
+        error -> {});
 ```
 
 </CodeGroup>
 
-The **listener** is an instance of [_SelfHandledAvailableListener._](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-self-handled-available-listener/index.html)
+<Info>
+  The older _getSelfHandledInApp(context, listener)_ overload that accepts a `SelfHandledAvailableListener` is deprecated. Use the callback-based overload above.
+</Info>
 
-This method should be called in the _onResume()_ of your Fragment or _onStart()_ of your activity.\
-The above method is asynchronous and does not return the payload immediately, once the payload is available [_onSelfHandledAvailable(), the listener callback_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-self-handled-available-listener/on-self-handled-available.html) would be called with the payload.
 
 #### Event-Triggered Self Handled InApps
 
@@ -386,29 +434,61 @@ We recommend registering this listener in the _onCreate()_ of the _Application_ 
   - Event-triggered multiple self-handled inapps are not supported.
 </Info>
 
-Fetch Multiple Self Handled Campaigns using [_getSelfHandledInApps()_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/get-self-handled-in-app.html). The MoEngage SDK will return up to 5 campaigns(in the order of campaign priority set at the time of campaign creation) in the campaigns available callback method [_onCampaignsAvailable()_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-self-handled-campaigns-available-listener/on-campaigns-available.html)**.**
+Fetch Multiple Self Handled Campaigns using the [_getSelfHandledInApps(context, onSuccess, onFailure)_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/get-self-handled-in-app.html) API. Call it in the _onResume()_ of your Fragment or _onStart()_ of your Activity. The MoEngage SDK will return up to 5 campaigns (in the order of campaign priority set at the time of campaign creation) in the `onSuccess` callback.
+
+The call is asynchronous. When no eligible campaigns are available, the `campaigns` list on the returned `SelfHandledCampaignsData` is empty; handle this case before rendering the campaigns.
 
 <CodeGroup>
 
 ```kotlin Kotlin wrap
-MoEInAppHelper.getInstance().getSelfHandledInApps(context, listener)
+import com.moengage.inapp.MoEInAppHelper
+
+MoEInAppHelper.getInstance().getSelfHandledInApps(
+    context,
+    onSuccess = { data ->
+        if (data.campaigns.isEmpty()) {
+            // No eligible self-handled campaigns
+            return@getSelfHandledInApps
+        }
+        for (campaignData in data.campaigns) {
+            // Render each campaign using campaignData.campaign.payload
+        }
+    },
+    onFailure = { error ->
+    }
+)
 ```
 
 
 ```java Java
-MoEInAppHelper.getInstance().getSelfHandledInApps(context, listener);
+import com.moengage.inapp.MoEInAppHelper;
+import com.moengage.inapp.model.SelfHandledCampaignData;
+
+MoEInAppHelper.getInstance().getSelfHandledInApps(
+        context,
+        data -> {
+            if (data.getCampaigns().isEmpty()) {
+                // No eligible self-handled campaigns
+                return;
+            }
+            for (SelfHandledCampaignData campaignData : data.getCampaigns()) {
+                // Render each campaign using campaignData.getCampaign().payload
+            }
+        },
+        error -> {
+            // Fetch failed, for example the SDK is not initialized
+        });
 ```
 
 </CodeGroup>
 
-The _listener_ is an instance of [_SelfHandledCampaignsAvailableListener_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-self-handled-campaigns-available-listener/index.html)[.](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-self-handled-available-listener/index.html)
-
-This method should be called in the _onResume()_ of your Fragment or _onStart()_ of your activity.\
-The above method is asynchronous and does not return the payload immediately, once the payload is available [_onCampaignsAvailable() callback_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.listeners/-self-handled-campaigns-available-listener/on-campaigns-available.html) of the listener would be called with the payload.
+<Info>
+  The older _getSelfHandledInApps(context, listener)_ overload that accepts a `SelfHandledCampaignsAvailableListener` is deprecated. Use the callback-based overload above.
+</Info>
 
 #### Tracking Statistics for Multiple Self-Handled In-Apps
 
-The _onCampaignsAvailable()_ callback method returns [_SelfHandledCampaignsData_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.model/-self-handled-campaigns-data/index.html), which contains a list of [_SelfHandledCampaignData_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.model/-self-handled-campaign-data/index.html) objects. The statistics for each _SelfHandledCampaignData_ object must be tracked individually below APIs.
+The `onSuccess` callback of [_getSelfHandledInApps()_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp/-mo-e-in-app-helper/get-self-handled-in-app.html) returns [_SelfHandledCampaignsData_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.model/-self-handled-campaigns-data/index.html), which contains a list of [_SelfHandledCampaignData_](https://moengage.github.io/android-api-reference/inapp/com.moengage.inapp.model/-self-handled-campaign-data/index.html) objects in `campaigns`. Track the statistics for each _SelfHandledCampaignData_ object individually using the APIs below.
 
 #### Fetching Contextual Multiple Self-Handled InApps
 
