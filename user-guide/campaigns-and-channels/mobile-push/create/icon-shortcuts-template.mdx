@@ -235,6 +235,70 @@ Set `displayName` to `IconShortcuts`. The key is mandatory, and its value affect
 3. Tap each icon and confirm that the icon opens the destination that you configured.
 4. Publish the campaign once Icon Shortcuts and every destination behave as expected.
 
+## Send Through the API
+
+An API campaign carries Icon Shortcuts in the `moeFeatures` key-value pair on the Android payload, as a dashboard campaign does. The location of that pair differs between the Push API and the Campaigns API.
+
+<Note>
+  Icon Shortcuts is supported only on Android and only on the Basic notification template. On the Campaigns API, set `template_type` to `BASIC`. On the Push API, send `moeFeatures` inside the `ANDROID` block. The `moeFeatures` value is a JSON string, so the inner JSON must be escaped.
+</Note>
+
+Generate the `moeFeatures` value with the [builder](#build-the-payload) or the [example](#start-from-the-example-instead) in the preceding section, then use the integration that matches your API.
+
+### Push API v5
+
+Add `moeFeatures` to `payload.ANDROID.defaultAction.kvPairs`. The following example shows the Android section of the payload. For the complete request, refer to [Push API (V5)](/api/push/push-api).
+
+```json Push API v5 wrap
+"payload": {
+  "ANDROID": {
+    "title": "Friday Fish Market is live",
+    "message": "Flat 100 off on orders above 700",
+    "defaultAction": {
+      "type": "deeplinking",
+      "value": "myapp://home",
+      "kvPairs": {
+        "moeFeatures": "{\"richPush\":{\"displayName\":\"IconShortcuts\", ... }}"
+      }
+    }
+  }
+}
+```
+
+### Campaigns API v5
+
+Add a pair with key `moeFeatures` to `campaign_content.content.push.android.basic_details.key_value_pairs`, and set `template_type` to `BASIC`. The following example shows the content block. For the complete request, refer to [Create Campaign Draft (V5)](/api/create-campaigns/create-campaign-draft-v5) and the [Campaign content reference](/api/campaigns/campaign-content-reference).
+
+```json Campaigns API v5 wrap
+"campaign_content": {
+  "content": {
+    "push": {
+      "android": {
+        "template_type": "BASIC",
+        "basic_details": {
+          "notification_channel": "general",
+          "title": "Friday Fish Market is live",
+          "message": "Flat 100 off on orders above 700",
+          "default_click_action": "DEEPLINKING",
+          "default_click_action_value": "myapp://home",
+          "key_value_pairs": [
+            { "key": "moeFeatures", "value": "{\"richPush\":{\"displayName\":\"IconShortcuts\", ... }}" }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+The 1,048-character value limit and the reserved `moe*` keys that the Campaigns API documents for `BACKGROUND_UPDATE` apply to `custom_kv_pairs` only. They do not apply to `key_value_pairs` on a `BASIC` campaign, which accepts the `moeFeatures` key and values above 1,048 characters.
+
+### Testing
+
+An API campaign is subject to the same [Requirements and Validation Rules](#requirements-and-validation-rules) as a dashboard campaign. An invalid payload or an image that fails to download replaces Icon Shortcuts with the Basic notification. A total message above the FCM limit of 4 KB is rejected before delivery.
+
+Send a test campaign through the API to a device running Android 12 or above, and confirm that Icon Shortcuts renders and that each icon opens the configured destination before you launch the campaign.
+
 ## Requirements and Validation Rules
 
 Icon Shortcuts renders only when all of the following conditions are true. Icon Shortcuts renders in full or not at all, so one unmet condition under **Device and app**, **Payload structure**, or **Icons** replaces Icon Shortcuts with the Basic notification. The condition under **Delivery** behaves differently: FCM rejects an oversized message, so nothing reaches the device.
