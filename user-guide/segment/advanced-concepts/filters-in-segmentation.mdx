@@ -280,13 +280,14 @@ Description for array filters for string -
 | (all of) is | All of the stored values of the array match all the filter values. |
 | (any of) is empty | At least one of the stored values of the array is an empty string. |
 | (all of) is empty | All of the stored values of the array are empty strings. |
-| is not | All stored values of the array do not match any of the filter values. The filter is applied to all the values of the attribute, including the values that are not available (The Key is not set). |
+| is not | All stored values of the array do not match any of the filter values. A user whose array contains a filter value is excluded, even if the array also contains other values. The filter is applied to all the values of the attribute, including the values that are not available (The Key is not set). |
 | is not empty | The stored value is not empty. String instance has a length greater than 0. The Filter is applied to all the values of the attribute including the values that are not available (The Key is not set). |
 | exists | The stored value is present. This includes all values including Empty Array and N/A. Filter users or events where the stored value exists (Key is set). |
-| contains | All of the stored values of the array contain all the filter values. |
 | does not exist | The stored value is not present. The filter is applied to all the values of the attribute including the values that are not available (The Key is not set). |
 | (any of) contains | One of the stored values of the array contains the filter value. |
 | (all of) contains | All of the stored value contains filter value |
+| (any of) contains spaces | At least one of the stored values of the array contains spaces. The spaces can be at the start, in between, or at the end of the value. |
+| (all of) contains spaces | All of the stored values of the array contain spaces. The spaces can be at the start, in between, or at the end of the value. |
 | does not contain | All of the stored value does not contain filter value. The filter is applied to all the values of the attribute including the values that are not available (The Key is not set). |
 | (any of) starts with | Any of the stored values start with the filter value. |
 | (all of) starts with | All of the stored value starts with the filter value. |
@@ -303,7 +304,7 @@ Description for array filters for numeric values -
 | --- | --- |
 | (any of) is equal to | Any of the stored values is an exact match for at least one of the filter values. |
 | (all of) is equal to | Stored values are an exact match for all the filter values. |
-| is not equal to | Any of the stored values is not a match to any of the filter values. The filter is applied to all the values of the attribute, including the values that are not available (The Key is not set). |
+| is not equal to | None of the stored values of the array match any of the filter values. A user whose array contains a filter value is excluded, even if the array also contains other values. The filter is applied to all the values of the attribute, including the values that are not available (The Key is not set). |
 | (any of) is between | One of the stored values of the array is a match between the first filter value and the second filter value.  N1 \<= at least one of the stored values of the array AND the same value is \< N2. N1 & N2 are the first and second filter values respectively. |
 | (all of) is between | All of the stored value of the array is a match between the first filter value and the second filter value.  N1 \<= all stored values of the array AND all stored values of the array \< N2. N1 & N2 are the first and second filter values, respectively. |
 | is not between | None of the stored values of the array matches between the first filter value and the second filter value.  N1 \> all stored values of the array OR all stored values of the array \>= N2. N1 & N2 are the first and second filter values, respectively. |
@@ -312,8 +313,7 @@ Description for array filters for numeric values -
 | (any of) is greater than | One of the stored values of the array is greater than the filter value. |
 | (all of) is greater than | All of the stored values of the array are greater than the filter value. |
 | exists | The stored value is present. This includes all values, including Empty Array and N/A. Filter users or events where the stored value exists (Key is set). |
-| contains | The stored value contains one of the filter values. |
-| does not exist | The stored value is not present in the filter value (Key not set). |
+| does not exist | The stored value is not present. The filter is applied to all the values of the attribute, including the values that are not available (The Key is not set). |
 
 # Attribute Comparison
 
@@ -374,4 +374,18 @@ Though the new filters are not available in the above features, custom segments 
 
   - **Example:** To find users with a valid phone number, use: (Phone Number EXISTS) AND (Phone Number IS NOT EMPTY)
   - **Why this works:** Exists confirms the field is on the profile, and Is Not Empty ensures that the field isn't just a blank string.
+</Accordion>
+
+<Accordion title={`Why does "Is Not" include users who don't have the attribute?`}>
+  Negative filters such as **is not**, **is not equal to**, **does not contain**, **does not start with**, and **does not end with** also match users who don't have the attribute (the key is not set). A user without the attribute has no value that matches the filter value, so the user is included.
+
+  To target only users who have the attribute, combine the negative filter with **exists** using AND logic.
+
+  - **Example:** To find users who have a favorite color other than red, use: (Favorite Color EXISTS) AND (Favorite Color IS NOT red)
+</Accordion>
+
+<Accordion title='How does "Is Not" work on an array attribute?'>
+  For an array of strings or numbers, **is not** and **is not equal to** exclude a user if any value in the array matches a filter value. For example, a user whose **Hobbies** attribute is ["Painting", "Reading"] is excluded by **Hobbies is not Painting**, even though "Reading" isn't "Painting".
+
+  To find users whose array has at least one value other than the filter value, use a positive filter such as **(any of) is** with the values you want.
 </Accordion>
