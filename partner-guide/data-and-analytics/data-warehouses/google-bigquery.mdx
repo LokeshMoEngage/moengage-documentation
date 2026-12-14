@@ -109,9 +109,35 @@ The integration of BigQuery with MoEngage helps you with the following advantage
 
 <DataTransferIpAllowlisting />
 
-To restrict BigQuery access by IP address, use VPC Service Controls: create an access level that contains the MoEngage IPs, and add it to the service perimeter that protects your BigQuery project. For the steps, see [Create a basic access level](https://docs.cloud.google.com/access-context-manager/docs/create-basic-access-level) and [Service perimeter details and configuration](https://docs.cloud.google.com/vpc-service-controls/docs/service-perimeters) in the Google Cloud documentation.
+A BigQuery service account key works from any IP address, and IAM conditions can't restrict BigQuery by source IP. The only way to restrict BigQuery by IP address is a VPC Service Controls perimeter. If you don't create one, your MoEngage imports and exports keep running as they do today.
 
-If you turn on GCS staging for this connection, don't use bucket IP filtering on the staging bucket. Bucket IP filtering blocks BigQuery from loading files from the bucket. Keep the bucket inside the same service perimeter instead.
+| Your plan or setup | Restriction method | Blocks your other users or apps? |
+| --- | --- | --- |
+| Project inside a Google Cloud organization (recommended) | VPC Service Controls perimeter | Yes. Everyone who reaches BigQuery in the project needs an ingress rule |
+| Standalone project with no organization | IP restriction isn't available. Give the MoEngage service account access to the MoEngage dataset only, and [rotate its key](#rotating-your-bigquery-credentials). | Not applicable |
+
+Before you create a perimeter, keep the following in mind:
+
+- You need the **Access Context Manager Admin** role at the organization level.
+- A perimeter blocks internet access to BigQuery for everyone in the project, not only MoEngage. Add ingress rules for your own users, BI tools, and the Google Cloud console, or they lose access when you enforce the perimeter.
+- Perimeters work with on-demand pricing and the Enterprise editions, but not with BigQuery Standard edition.
+- The project you enter in the MoEngage BigQuery connection must be inside the perimeter, because MoEngage runs its queries there.
+
+To set up the perimeter:
+
+1. Create an access level that contains the MoEngage IPs for your data center, each as a single host in `/32` form.
+2. Create a perimeter in dry run mode that includes the project holding the MoEngage dataset, and restrict the **BigQuery API**.
+3. Add an ingress rule that allows the MoEngage service account from the access level to call the BigQuery API on your project, and add ingress rules for your own users and tools.
+4. Run a MoEngage import or export, and check Cloud Logging for blocked requests. Dry run entries have `protoPayload.metadata.dryRun="true"`.
+5. When nothing you need is blocked, enforce the perimeter. The change can take up to 30 minutes to apply. Then click **Test** on the BigQuery connection in MoEngage.
+
+For the full steps, see [Create a basic access level](https://docs.cloud.google.com/access-context-manager/docs/create-basic-access-level) and [Service perimeter details and configuration](https://docs.cloud.google.com/vpc-service-controls/docs/service-perimeters) in the Google Cloud documentation.
+
+If you turn on **Enable GCS for faster segmentation and exports** for this connection, MoEngage also reads and writes files in your Google Cloud Storage bucket. The perimeter you created restricts only the BigQuery API, so add the following for the bucket:
+
+- Don't use bucket IP filtering on this bucket. It blocks BigQuery from loading files from the bucket.
+- Add the **Cloud Storage API** to the perimeter's restricted services, and add an ingress rule that allows the MoEngage service account from the same access level to call the Cloud Storage API on your project. If you restrict the Cloud Storage API without this rule, MoEngage can't read or write the bucket.
+- If you don't add the Cloud Storage API to the perimeter, the bucket isn't protected by the perimeter.
 
 ### Step 3: Connect BigQuery on the App Marketplace
 
@@ -127,7 +153,7 @@ To connect BigQuery on the App marketplace, perform the following steps:
    | Connection name | Yes | Enter a name for the BigQuery connection. |
    | Project ID | No | This refers to the unique identifier assigned to your project within the Google Cloud Platform (GCP). MoEngage needs this ID to know exactly which Google Cloud project to connect to. You can find this ID on your Google Cloud Console dashboard. |
    | Service account credentials | Yes | This field requires you to upload a JSON key file that you generate from a Service Account in your Google Cloud project. The JSON file contains a private key that acts as a password, allowing MoEngage to securely and automatically access your BigQuery data without sharing your personal login details. Alternatively, you can follow the steps mentioned [here](/partner-guide/data-and-analytics/data-warehouses/google-bigquery#step-1-grant-permissions-to-moengage) (From 10 through 12). |
-   | Enable GCS for faster segmentation and exports | Optional | Turn on the GCS staging toggle to improve the speed and efficiency of MoEngage reading and writing data to BigQuery. This feature allows MoEngage to use Google Cloud Storage (GCS) as a temporary staging area for your data. **Note**: You must contact the MoEngage Support team to enable this feature for Warehouse Audiences, and you do not require a support ticket for Exports. |
+   | Enable GCS for faster segmentation and exports | Optional | Turn on this toggle to improve the speed and efficiency of MoEngage reading and writing data to BigQuery. This feature allows MoEngage to use Google Cloud Storage (GCS) as temporary storage for your data. **Note**: You must contact the MoEngage Support team to enable this feature for Warehouse Audiences, and you do not require a support ticket for Exports. |
    | GCS Bucket name | Optional | Enter the name of the GCS bucket you have created in your GCP project. MoEngage will use this bucket to temporarily store the segment data exported from BigQuery before importing it. |
    | GCS Folder path | Optional | You must specify the folder name within your GCS bucket where MoEngage should store the temporary files. This helps in keeping your data organized (for example, `moengage_imports/`). |
    ![BigQuery connection form](/images/partner_45896783209364.png)

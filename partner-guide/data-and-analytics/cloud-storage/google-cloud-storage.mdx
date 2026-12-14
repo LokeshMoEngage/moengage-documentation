@@ -71,7 +71,48 @@ On your Google Cloud Platform console, go to the **IAM & Admin** console.
 
 <DataTransferIpAllowlisting />
 
-In Google Cloud, add a bucket IP filter that allows the MoEngage IPs. For the steps, see [Create IP filtering rules on a bucket](https://docs.cloud.google.com/storage/docs/create-ip-filter) in the Google Cloud documentation. Bucket IP filtering also blocks BigQuery from loading files from the bucket. If you load the exported files into BigQuery, use [VPC Service Controls](https://docs.cloud.google.com/vpc-service-controls/docs/overview) instead.
+Google Cloud offers two ways to restrict access to a bucket by IP address.
+
+| Your plan or setup | Restriction method | Blocks your other users or apps? |
+| --- | --- | --- |
+| Any project | [Bucket IP filtering](#restrict-the-bucket-with-ip-filtering) | Yes. Everyone who uses the bucket must connect from an allowed IP address |
+| Project inside a Google Cloud organization | [VPC Service Controls perimeter](#restrict-the-project-with-a-vpc-service-controls-perimeter) | Yes. Everyone must be allowed by an ingress rule |
+
+#### Restrict the Bucket with IP Filtering
+
+Bucket IP filtering works on any project and doesn't need a Google Cloud organization. It applies to everyone who uses the bucket, including your own admins, and you can't limit it to the MoEngage service account. Use a dedicated bucket for MoEngage exports, and add your own IP ranges to the allowed list along with the MoEngage IPs. The list holds up to 200 CIDR ranges. You need the **Storage Admin** role on the bucket.
+
+1. Give one admin an exemption so you can always remove the filter. Create a custom role with the `storage.buckets.exemptFromIpFilter` permission, and grant it to that admin. The admin can view, change, and remove the filter from any IP address, but can't read objects.
+2. In **Cloud Storage** > **Buckets**, open your bucket, go to the **Configuration** tab, and edit **IP filtering** in the **Permissions** section.
+3. Under **Public internet**, enter the MoEngage IPs for your data center and your own IP ranges in **Allowed IP range(s)**. Add a VPC network only if your own VMs reach the bucket from a VPC without a public IP.
+4. Under **Additional settings**, select **Deny service agent access**, unless other Google Cloud services such as Storage Transfer Service or Pub/Sub notifications use the bucket. Leave **Cross-organization VPC access** on **Deny**.
+5. Review the configuration, and enable it. The filter applies immediately, and the console has no dry run step.
+6. In MoEngage, click **Test Connection** on your Google Cloud Storage connection.
+
+To undo the filter, open the bucket's **Configuration** tab, edit the IP filtering configuration, and disable it. Do this as the exempt admin or from an allowed IP address.
+
+<Warning>
+  Google advises against IP filtering on a bucket that BigQuery loads from, exports to, or reads as an external table. If you use the exported files with BigQuery, use a VPC Service Controls perimeter instead.
+</Warning>
+
+For the full steps, see [Create IP filtering rules on a bucket](https://docs.cloud.google.com/storage/docs/create-ip-filter) in the Google Cloud documentation.
+
+#### Restrict the Project with a VPC Service Controls Perimeter
+
+If your project is inside a Google Cloud organization, you can use a VPC Service Controls perimeter instead. The perimeter applies to the whole project, and an ingress rule lets only the MoEngage service account in from the MoEngage IPs. Keep the following in mind before you create one:
+
+- You need the **Access Context Manager Admin** role at the organization level.
+- A perimeter blocks internet access to Cloud Storage for everyone in the project, not only MoEngage. Add ingress rules for your own users and tools, or they lose access to the bucket when you enforce the perimeter.
+
+To set up the perimeter:
+
+1. Create an access level that contains the MoEngage IPs for your data center, each as a single host in `/32` form.
+2. Create a perimeter in dry run mode that includes the project that holds your bucket, and restrict the **Cloud Storage API**.
+3. Add an ingress rule that allows the MoEngage service account from the access level to call the Cloud Storage API on your project, and add ingress rules for your own users and tools.
+4. Run a MoEngage import or export, and check Cloud Logging for blocked requests. Dry run entries have `protoPayload.metadata.dryRun="true"`.
+5. When nothing you need is blocked, enforce the perimeter. The change can take up to 30 minutes to apply. Then click **Test Connection** on your Google Cloud Storage connection in MoEngage.
+
+For the full steps, see [Create a basic access level](https://docs.cloud.google.com/access-context-manager/docs/create-basic-access-level) and [Service perimeter details and configuration](https://docs.cloud.google.com/vpc-service-controls/docs/service-perimeters) in the Google Cloud documentation.
 
 ### Note on required permissions
 

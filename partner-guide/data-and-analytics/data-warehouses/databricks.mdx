@@ -122,7 +122,7 @@ To securely connect MoEngage to your Databricks SQL warehouse, MoEngage recommen
       </Info>
 
     <Tip>
-      MoEngage recommends rotating your PAT regularly. To learn how to rotate it, see [Rotate the Personal Access Token (PAT)](#rotate-the-personal-access-token-pat).
+      MoEngage recommends rotating your PAT regularly. To learn how to rotate it, see **Rotate the personal access token (PAT)** in [Part C: Token and Secret Management](#part-c-token-and-secret-management).
     </Tip>
   </Accordion>
 </AccordionGroup>
@@ -211,40 +211,40 @@ You must assign the **Can use** permission on the SQL warehouse referenced in yo
 
 To maintain a secure connection, use the following procedures to manage and rotate your authentication credentials.
 
-#### Rotate the Personal Access Token (PAT)
+<Accordion title="Rotate the client secret (OAuth)">
+  To rotate the service principal client secret, perform the following steps:
 
-<Info>
-  Unlike OAuth credentials, PATs are static and do not refresh automatically. When a token expires or is revoked, the MoEngage connection stops working until you update it. Set a token lifetime that aligns with your corporate security policy and avoid using no-expiry tokens.
-</Info>
+  1. In Databricks, generate a new secret for the service principal (click **Service principals** \> **Secrets** \> **Generate secret**).
+  2. Copy the newly generated `client_secret`.
+  3. In the MoEngage dashboard, open the active connection, click **Edit**, paste the new `client_secret`, and then click **Save**.
+  4. (Optional) After you verify that the new secret works correctly, revoke the old secret in Databricks.
 
-Create the new token first and switch the MoEngage connection to it before you revoke the old one, so your imports and exports keep running.
+  <Info>
+    MoEngage does not poll for secret changes. The next scheduled MoEngage sync job that starts after you save the configuration automatically uses the new secret.
 
-1. In your Databricks workspace, generate a new PAT for the same identity that the current token uses. Set a token lifetime that follows your security policy, and avoid tokens that never expire. For the generation steps, see **Method 2: Personal Access Token (PAT)** in [Part A: Set Up Authentication](#part-a-set-up-authentication).
-2. Copy the new token. Databricks shows it only once.
-3. In the MoEngage dashboard, go to **App marketplace**, open **Databricks**, and go to the **Integrate** tab. Edit the active connection and paste the new token in the **Access token** box.
-4. Click **Test** to confirm that MoEngage can connect with the new token. When the test succeeds, click **Save**. The next scheduled import or export uses the new token.
-5. After your next scheduled import or export runs successfully, revoke the old token in your Databricks workspace.
+    Active jobs that run during the secret rotation continue to use the old token until the token expires (typically one hour or less). These jobs might experience brief, temporary token refresh failures during the rotation window, but the next scheduled run completes successfully.
+  </Info>
+</Accordion>
 
-For more information, see [Authenticate with Databricks personal access tokens](https://docs.databricks.com/aws/en/dev-tools/auth/pat) in the Databricks documentation.
+<Accordion title="Rotate the personal access token (PAT)">
+  <Info>
+    Unlike OAuth credentials, PATs are static and do not refresh automatically. When a token expires or is revoked, the MoEngage connection stops working until you update it. Set a token lifetime that aligns with your corporate security policy and avoid using no-expiry tokens.
+  </Info>
 
-<Tip>
-  You can switch this connection to OAuth instead. Databricks recommends OAuth over PATs because OAuth credentials refresh automatically and avoid long-lived tokens. For setup steps, see **Method 1: Service Principal with OAuth (Recommended)** in [Part A: Set Up Authentication](#part-a-set-up-authentication). Before you switch, read [Switch between a Personal Access Token (PAT) and OAuth](#switch-between-a-personal-access-token-pat-and-oauth).
-</Tip>
+  Create the new token first and switch the MoEngage connection to it before you revoke the old one, so your imports and exports keep running.
 
-#### Rotate the Client Secret
+  1. In your Databricks workspace, generate a new PAT for the same identity that the current token uses. Set a token lifetime that follows your security policy, and avoid tokens that never expire. For the generation steps, see **Method 2: Personal Access Token (PAT)** in [Part A: Set Up Authentication](#part-a-set-up-authentication).
+  2. Copy the new token. Databricks shows it only once.
+  3. In the MoEngage dashboard, go to **App marketplace**, open **Databricks**, and go to the **Integrate** tab. Edit the active connection and paste the new token in the **Access token** box.
+  4. Click **Test** to confirm that MoEngage can connect with the new token. When the test succeeds, click **Save**. The next scheduled import or export uses the new token.
+  5. After your next scheduled import or export runs successfully, revoke the old token in your Databricks workspace.
 
-To rotate the service principal client secret, perform the following steps:
+  For more information, see [Authenticate with Databricks personal access tokens](https://docs.databricks.com/aws/en/dev-tools/auth/pat) in the Databricks documentation.
 
-1. In Databricks, generate a new secret for the service principal (click **Service principals** \> **Secrets** \> **Generate secret**).
-2. Copy the newly generated `client_secret`.
-3. In the MoEngage dashboard, open the active connection, click **Edit**, paste the new `client_secret`, and then click **Save**.
-4. (Optional) After you verify that the new secret works correctly, revoke the old secret in Databricks.
-
-<Info>
-  MoEngage does not poll for secret changes. The next scheduled MoEngage sync job that starts after you save the configuration automatically uses the new secret.
-
-  Active jobs that run during the secret rotation continue to use the old token until the token expires (typically one hour or less). These jobs might experience brief, temporary token refresh failures during the rotation window, but the next scheduled run completes successfully.
-</Info>
+  <Tip>
+    You can switch this connection to OAuth instead. Databricks recommends OAuth over PATs because OAuth credentials refresh automatically and avoid long-lived tokens. For setup steps, see **Method 1: Service Principal with OAuth (Recommended)** in [Part A: Set Up Authentication](#part-a-set-up-authentication). Before you switch, read [Switch between a Personal Access Token (PAT) and OAuth](#switch-between-a-personal-access-token-pat-and-oauth).
+  </Tip>
+</Accordion>
 
 #### Switch between a Personal Access Token (PAT) and OAuth
 
@@ -324,7 +324,32 @@ After you have set up a Databricks connection, you can use it to set up various 
 
 <DataTransferIpAllowlisting />
 
-In Databricks, a workspace admin turns on IP access lists for the workspace and adds an allow list that contains the MoEngage IPs. IP access lists require the Enterprise pricing tier on AWS and the Premium plan on Azure and Google Cloud. For the steps, see Manage IP access lists in the Databricks documentation for your cloud: [AWS](https://docs.databricks.com/aws/en/security/network/front-end/ip-access-list-workspace), [Azure](https://learn.microsoft.com/en-us/azure/databricks/security/network/front-end/ip-access-list-workspace), or [Google Cloud](https://docs.databricks.com/gcp/en/security/network/front-end/ip-access-list-workspace).
+Databricks offers two ways to restrict access by IP address. MoEngage recommends context-based ingress, because it blocks only the MoEngage identity when a request comes from outside the MoEngage IPs and leaves your other users unchanged.
+
+| Your plan or setup | Restriction method | Blocks your other users or apps? |
+| --- | --- | --- |
+| AWS Enterprise, Azure Premium, or Google Cloud Enterprise | [Context-based ingress rule for the MoEngage identity](#restrict-the-moengage-identity-with-context-based-ingress) | No, if MoEngage uses a dedicated service principal or a user that only MoEngage uses |
+| Google Cloud Premium | [Workspace IP access list](#restrict-the-workspace-with-an-ip-access-list) | Yes. Everyone must connect from an allowed IP address |
+| AWS Premium, Free Edition, or Community Edition | Not available. Rotate your client secret or PAT regularly. For the steps, see [Part C: Token and Secret Management](#part-c-token-and-secret-management). | Not applicable |
+
+Plan requirements can change, and context-based ingress may not be available in every region. Check the Databricks documentation for your cloud before you start: [AWS](https://docs.databricks.com/aws/en/security/network/front-end/context-based-ingress), [Azure](https://learn.microsoft.com/en-us/azure/databricks/security/network/front-end/context-based-ingress), or [Google Cloud](https://docs.databricks.com/gcp/en/security/network/front-end/context-based-ingress).
+
+#### Restrict the MoEngage Identity with Context-Based Ingress
+
+You do this in the Databricks account console, and you must be an account admin. Network policies apply to the whole account, so add the rules in the following order:
+
+1. Open the network policy that your workspace already uses, or create one, and set its ingress access mode to **Restrict access based on request context**. A workspace uses one network policy at a time, and the same policy holds both ingress and serverless egress rules. If you attach a new policy to a workspace, the rules in its previous policy stop applying, so edit the existing policy or copy its egress rules into the new one.
+2. Add an allow rule for every access type your users need, such as **Workspace UI** and **API**, with the identities set to all users and service principals and the source set to all public IPs. An access type with no allow rule is blocked for everyone.
+3. Add a deny rule for the **API** access type. Set the identity to the service principal or user that MoEngage uses, and set the source to **Selected IPs** with the **NOT IN** condition, then enter the MoEngage IPs for your data center.
+4. Set the policy to **Dry run mode for all products**, and apply it to your workspace if it isn't already attached.
+5. After the policy takes effect, check the `system.access.inbound_network` table for rows where `policy_outcome` is `DRY_RUN_DENIAL`. The policy can take up to an hour to apply.
+6. When nothing you need is denied, change the policy to **Enforced for all products**, and then run a MoEngage import or export to confirm that the connection works.
+
+A request that matches both an allow rule and a deny rule is denied, so the deny rule affects only the MoEngage identity. The deny rule blocks that identity's own API and JDBC calls from outside the MoEngage IPs. Use this method only if MoEngage connects as a dedicated service principal, or as a user that only MoEngage uses. If your PAT belongs to a person who also connects from other networks, this method blocks them. For the full steps, see [Manage context-based ingress](https://docs.databricks.com/aws/en/security/network/front-end/context-based-ingress) in the Databricks documentation.
+
+#### Restrict the Workspace with an IP Access List
+
+Use this method only if context-based ingress isn't available for your plan. A workspace IP access list is set with the Databricks CLI or REST API, not the console, and it blocks everyone who isn't on the list, including your own users, so add your own IP ranges too. For the steps, see Manage IP access lists in the Databricks documentation for your cloud: [AWS](https://docs.databricks.com/aws/en/security/network/front-end/ip-access-list-workspace), [Azure](https://learn.microsoft.com/en-us/azure/databricks/security/network/front-end/ip-access-list-workspace), or [Google Cloud](https://docs.databricks.com/gcp/en/security/network/front-end/ip-access-list-workspace).
 
 ### Step 5: Connection Verification and Troubleshooting
 

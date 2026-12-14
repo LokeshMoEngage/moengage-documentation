@@ -196,18 +196,36 @@ MoEngage connects to your data systems from the following IPs for data imports, 
 | DC-06 | 43.218.197.196 |
 | DC-101 | <ul><li>52.38.219.254</li><li>34.218.145.185</li></ul> |
 
-To whitelist these IPs in your system, follow the steps in the guide for your partner:
+#### Who Needs to Allow MoEngage IPs
 
-| Partner | Steps |
-| --- | --- |
-| Snowflake | [Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/snowflake#enable-ip-whitelisting) |
-| Google BigQuery | [Step 2: Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/google-bigquery#step-2-enable-ip-whitelisting) |
-| Databricks | [Step 4: Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/databricks#step-4-enable-ip-whitelisting) |
-| Amazon Redshift | [Step 3: Allow MoEngage IPs to Access Your Cluster](/partner-guide/data-and-analytics/data-warehouses/amazon-redshift#step-3-allow-moengage-ips-to-access-your-cluster) |
-| Amazon S3 | [Step 1: Set Up Authentication](/partner-guide/data-and-analytics/cloud-storage/amazon-s3#step-1-set-up-authentication). Allow both the IPs above and the MoEngage S3 VPC endpoint ID shown on the Amazon S3 connection form. |
-| Google Cloud Storage | [Step 4: Enable IP Whitelisting](/partner-guide/data-and-analytics/cloud-storage/google-cloud-storage#step-4-enable-ip-whitelisting) |
-| SFTP | [Enable IP Whitelisting](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) |
-| Streams | [Enable IP Whitelisting](/api/data/moengage-streams#enable-ip-whitelisting) |
+Allow the IPs above when MoEngage connects to a system you own: imports and exports on your cloud storage (S3, SFTP, GCS), and imports, exports, and warehouse segments on your data warehouse (Snowflake, Databricks, etc.). You don't need to allow them for the following:
+
+- **Data API imports.** Your servers call MoEngage, so the direction is reversed. To restrict those calls, use [API Access Control](/user-guide/settings/account/api-and-api-keys/api-access-control).
+- **Your own outbound firewall.** If your network blocks calls to MoEngage, allow the domain `api-0X.moengage.com` for your data center instead of MoEngage IPs.
+
+#### Choose Your Method
+
+Each platform restricts access by IP address in a different way, and some limit the restriction to your plan or setup. Use the following table to find the restriction method for your setup, then follow the partner guide for the steps. The partner guides link to each vendor's documentation for the detailed console steps.
+
+| Partner | Your plan or setup | Restriction method | Blocks your other users or apps? | Setup guide |
+| --- | --- | --- | --- | --- |
+| Databricks | AWS Enterprise, Azure Premium, or Google Cloud Enterprise | [Context-based ingress rule for the MoEngage identity](/partner-guide/data-and-analytics/data-warehouses/databricks#restrict-the-moengage-identity-with-context-based-ingress) | No, if MoEngage uses a dedicated service principal or a user that only MoEngage uses | [Step 4: Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/databricks#step-4-enable-ip-whitelisting) |
+| Databricks | Google Cloud Premium | [Workspace IP access list](/partner-guide/data-and-analytics/data-warehouses/databricks#restrict-the-workspace-with-an-ip-access-list) (needs the Databricks CLI or REST API) | Yes. Everyone must connect from an allowed IP address | [Step 4: Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/databricks#step-4-enable-ip-whitelisting) |
+| Databricks | AWS Premium, Free Edition, or Community Edition | Not available. Rotate your client secret or PAT regularly. | Not applicable | [Step 4: Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/databricks#step-4-enable-ip-whitelisting) |
+| Snowflake | Any edition | [Network policy attached to the MoEngage user](/partner-guide/data-and-analytics/data-warehouses/snowflake#enable-ip-whitelisting) | No | [Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/snowflake#enable-ip-whitelisting) |
+| Google BigQuery | Project inside a Google Cloud organization (recommended) | [VPC Service Controls perimeter](/partner-guide/data-and-analytics/data-warehouses/google-bigquery#step-2-enable-ip-whitelisting) | Yes. Everyone who reaches BigQuery in the project needs an ingress rule | [Step 2: Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/google-bigquery#step-2-enable-ip-whitelisting) |
+| Google BigQuery | Standalone project with no organization | Not available. Restrict the service account to the MoEngage dataset and rotate its key. | Not applicable | [Step 2: Enable IP Whitelisting](/partner-guide/data-and-analytics/data-warehouses/google-bigquery#step-2-enable-ip-whitelisting) |
+| Amazon Redshift | Publicly accessible cluster | [Security group inbound rule for each MoEngage IP](/partner-guide/data-and-analytics/data-warehouses/amazon-redshift#step-3-allow-moengage-ips-to-access-your-cluster) | No | [Step 3: Allow MoEngage IPs to Access Your Cluster](/partner-guide/data-and-analytics/data-warehouses/amazon-redshift#step-3-allow-moengage-ips-to-access-your-cluster) |
+| Amazon S3 | Any | [Deny policy on the MoEngage role, user, or bucket policy](/partner-guide/data-and-analytics/cloud-storage/amazon-s3#restrict-an-existing-connection-to-the-moengage-network) | No | [Restrict an Existing Connection to the MoEngage Network](/partner-guide/data-and-analytics/cloud-storage/amazon-s3#restrict-an-existing-connection-to-the-moengage-network). Allow both the IPs above and the **MoEngage VPC ID** shown on the Amazon S3 connection form. |
+| Google Cloud Storage | Any project | [Bucket IP filtering](/partner-guide/data-and-analytics/cloud-storage/google-cloud-storage#restrict-the-bucket-with-ip-filtering) | Yes. Everyone who uses the bucket must connect from an allowed IP address | [Step 4: Enable IP Whitelisting](/partner-guide/data-and-analytics/cloud-storage/google-cloud-storage#step-4-enable-ip-whitelisting) |
+| Google Cloud Storage | Project inside a Google Cloud organization | [VPC Service Controls perimeter](/partner-guide/data-and-analytics/cloud-storage/google-cloud-storage#restrict-the-project-with-a-vpc-service-controls-perimeter) | Yes. Everyone must be allowed by an ingress rule | [Step 4: Enable IP Whitelisting](/partner-guide/data-and-analytics/cloud-storage/google-cloud-storage#step-4-enable-ip-whitelisting) |
+| SFTP | Server on AWS, Azure, or Google Cloud | [Inbound rule on the cloud firewall or security group](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) | Yes. Everyone who connects must come from an allowed IP address | [Enable IP Whitelisting](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) |
+| SFTP | Linux server with a host firewall | [Allow rule in the server firewall (for example, firewalld)](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) | Yes. Everyone who connects must come from an allowed IP address | [Enable IP Whitelisting](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) |
+| SFTP | On-premises server | [Allow rule on your network firewall](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) | Yes. Everyone who connects must come from an allowed IP address | [Enable IP Whitelisting](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) |
+| SFTP | Managed SFTP service | [Allowed IP list or security group on the service](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) | Yes. Everyone who connects must come from an allowed IP address | [Enable IP Whitelisting](/partner-guide/data-and-analytics/cloud-storage/sftp#enable-ip-whitelisting) |
+| Streams | Any | Allow the IPs on your receiving endpoint | Depends on your setup | [Enable IP Whitelisting](/api/data/moengage-streams#enable-ip-whitelisting) |
+
+If your platform can't restrict access by IP address, give the MoEngage identity access to only the data it needs, rotate its credentials regularly, and contact your Customer Success Manager (CSM) or the Support team.
 
 ### Audience Transfer
 

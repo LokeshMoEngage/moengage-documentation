@@ -45,7 +45,25 @@ The MoEngage × Snowflake integration allows you to set up a direct connection b
 
 <DataTransferIpAllowlisting />
 
-In Snowflake, create a network rule that contains the MoEngage IPs, add the rule to a network policy, and activate the policy for the MoEngage user. A network policy activated for a user overrides the account-level policy, so other users aren't affected. If you activate the policy for your whole account instead, add your own IP ranges to it too. For the steps and the roles required, see [Controlling network traffic with network policies](https://docs.snowflake.com/en/user-guide/network-policies) in the Snowflake documentation.
+This method works on any Snowflake edition. Attach a network policy to the Snowflake user that MoEngage signs in as. A policy set on a user overrides the account-level policy for that user only, so your other users aren't affected.
+
+You need the `SECURITYADMIN` role, or a role that can create network rules and policies, owns the MoEngage user, and has `USAGE` on the policy. A network rule lives in a database and schema, so you also need the `CREATE NETWORK RULE` privilege on the schema where you create it.
+
+1. In Snowsight, go to **Governance & security** > **Network policies**, and create a network rule on the **Network Rules** tab, in a database and schema of your choice (for example, a schema you use for security objects). Set **Type** to **IPv4** and **Mode** to **Ingress**, then enter the MoEngage IPs for your data center, each as a single host in `/32` form, such as `3.6.246.251/32`.
+2. On the **Network Policies** tab, create a network policy named `moengage_policy` that allows the network rule from step 1.
+3. Attach the policy to the MoEngage user. Snowsight has no button for this. Run the following statement in a Snowsight SQL worksheet, and replace `<moengage_user>` with the user's name.
+
+   ```sql Attach the Policy to the MoEngage User
+   ALTER USER <moengage_user> SET NETWORK_POLICY = moengage_policy;
+   ```
+
+4. In MoEngage, open the Snowflake connection and click **Test connection**.
+
+<Warning>
+  Don't click **Activate** on the policy in the **Network Policies** list. That applies the policy to your whole account and blocks every user who isn't on a MoEngage IP. To remove the policy from the MoEngage user, run `ALTER USER <moengage_user> UNSET NETWORK_POLICY;`.
+</Warning>
+
+For the full steps, see [Controlling network traffic with network policies](https://docs.snowflake.com/en/user-guide/network-policies) in the Snowflake documentation.
 
 ### Set up a new Snowflake Connection
 
