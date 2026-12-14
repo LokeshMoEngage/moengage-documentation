@@ -113,22 +113,27 @@ A BigQuery service account key works from any IP address, and IAM conditions can
 
 | Your plan or setup | Restriction method | Blocks your other users or apps? |
 | --- | --- | --- |
-| Project inside a Google Cloud organization (recommended) | VPC Service Controls perimeter | Yes. Everyone who reaches BigQuery in the project needs an ingress rule |
+| Project inside a Google Cloud organization (recommended) | VPC Service Controls perimeter with ingress rules | No, if you add the ingress rules for your users and service accounts shown below |
 | Standalone project with no organization | IP restriction isn't available. Give the MoEngage service account access to the MoEngage dataset only, and [rotate its key](#rotating-your-bigquery-credentials). | Not applicable |
+
+A perimeter is set on whole projects, but its ingress rules decide who can reach BigQuery and from where. A request is allowed when it matches any one ingress rule, and a rule matches only when both its identity and its source match. With the three rules below, only the MoEngage service account is limited to MoEngage IPs. Your users and your own service accounts keep access from any network.
 
 Before you create a perimeter, keep the following in mind:
 
 - You need the **Access Context Manager Admin** role at the organization level.
-- A perimeter blocks internet access to BigQuery for everyone in the project, not only MoEngage. Add ingress rules for your own users, BI tools, and the Google Cloud console, or they lose access when you enforce the perimeter.
 - Perimeters work with on-demand pricing and the Enterprise editions, but not with BigQuery Standard edition.
 - The project you enter in the MoEngage BigQuery connection must be inside the perimeter, because MoEngage runs its queries there.
+- To keep your main project out of the perimeter, put the tables MoEngage reads and writes in a separate project, add only that project to the perimeter, and enter that project in the MoEngage connection. Your own jobs that read or write those tables then need the ingress rules below.
 
 To set up the perimeter:
 
 1. Create an access level that contains the MoEngage IPs for your data center, each as a single host in `/32` form.
 2. Create a perimeter in dry run mode that includes the project holding the MoEngage dataset, and restrict the **BigQuery API**.
-3. Add an ingress rule that allows the MoEngage service account from the access level to call the BigQuery API on your project, and add ingress rules for your own users and tools.
-4. Run a MoEngage import or export, and check Cloud Logging for blocked requests. Dry run entries have `protoPayload.metadata.dryRun="true"`.
+3. Add three ingress rules to the perimeter, each allowing all methods of the BigQuery API on your project:
+    - **MoEngage:** the MoEngage service account, from the access level you created in step 1.
+    - **Your users:** all user accounts (`ANY_USER_ACCOUNT`), from any source (`*`).
+    - **Your service accounts:** each service account of your own that uses BigQuery in this project, such as pipelines, BI tools, and scheduled jobs, from any source (`*`). List them by name. Allowing all service accounts from any source would also let the MoEngage service account in from any IP.
+4. Run a MoEngage import or export, and check Cloud Logging for blocked requests. Dry run entries have `protoPayload.metadata.dryRun="true"`. A blocked request from one of your own service accounts means it's missing from the third rule.
 5. When nothing you need is blocked, enforce the perimeter. The change can take up to 30 minutes to apply. Then click **Test** on the BigQuery connection in MoEngage.
 
 For the full steps, see [Create a basic access level](https://docs.cloud.google.com/access-context-manager/docs/create-basic-access-level) and [Service perimeter details and configuration](https://docs.cloud.google.com/vpc-service-controls/docs/service-perimeters) in the Google Cloud documentation.
@@ -136,7 +141,7 @@ For the full steps, see [Create a basic access level](https://docs.cloud.google.
 If you turn on **Enable GCS for faster segmentation and exports** for this connection, MoEngage also reads and writes files in your Google Cloud Storage bucket. The perimeter you created restricts only the BigQuery API, so add the following for the bucket:
 
 - Don't use bucket IP filtering on this bucket. It blocks BigQuery from loading files from the bucket.
-- Add the **Cloud Storage API** to the perimeter's restricted services, and add an ingress rule that allows the MoEngage service account from the same access level to call the Cloud Storage API on your project. If you restrict the Cloud Storage API without this rule, MoEngage can't read or write the bucket.
+- Add the **Cloud Storage API** to the perimeter's restricted services, and add it to all three ingress rules, so the MoEngage service account (from the access level only), your users, and your service accounts can call it. If you restrict the Cloud Storage API without these rules, MoEngage can't read or write the bucket.
 - If you don't add the Cloud Storage API to the perimeter, the bucket isn't protected by the perimeter.
 
 ### Step 3: Connect BigQuery on the App Marketplace
