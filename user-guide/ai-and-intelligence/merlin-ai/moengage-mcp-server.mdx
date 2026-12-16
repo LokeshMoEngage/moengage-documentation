@@ -208,7 +208,7 @@ The server is designed so that _any_ AI assistant — not just one vendor's — 
 
 ## Available Tools
 
-Create, edit, and test-send are supported for **Push and Email**. Campaigns on every other channel, including SMS, Webhook, and WhatsApp, are read-only: you can search and read them, but not create or edit them. The `channel` filter on `search_campaigns` is narrower still — see [Other limitations](#other-limitations).
+Create, edit, and test-send are supported for **Push and Email**. Campaigns on every other channel, including SMS, Webhook, WhatsApp, In-App, and On-Site Messaging (OSM), are read-only: you can search and read them, but not create or edit them. The `channel` filter on `search_campaigns` is narrower still — see [Other limitations](#other-limitations).
 
 Which tools you can use depends on your MoEngage role. If a tool you expect is missing, [refresh the tools list](#refresh-the-tools-list).
 
@@ -287,8 +287,9 @@ Which tools you can use depends on your MoEngage role. If a tool you expect is m
 
 | Tool | Description |
 | --- | --- |
-| `search_campaigns` | Search campaigns by name, status, ID, channel, delivery type, or date range. Include `DRAFT` in the status filter to see drafts. The `channel` filter accepts Push, Email, SMS, and MMS only; search without it to include WhatsApp and Webhook campaigns. |
-| `get_campaign` / `get_campaign_meta` | Fetch a single campaign's full configuration and content, or just its metadata. |
+| `search_campaigns` | Search campaigns by name, status, ID, channel, delivery type, or date range. Include `DRAFT` in the status filter to see drafts. The `channel` filter accepts Push, Email, SMS, MMS, RCS, WhatsApp, `IN_APP` (In-App), `ON_SITE` (OSM), and `WEBP` (Web Personalization). In-App and OSM drafts are not returned, even when `DRAFT` is in the status filter. |
+| `get_campaign` | Fetch a single campaign's full configuration and content. Works for In-App and OSM campaigns, including their trigger conditions, display controls, and templates. |
+| `get_campaign_meta` | Fetch lightweight metadata for one or more campaigns. |
 
 **Supported status filters:** `ACTIVE`, `DRAFT`, `EXPIRED`, `NOT_SENT`, `PAUSED`, `SCHEDULED`, `SENDING`, `SENT`, `STOPPED`, `UNDER_REVIEW`, `REJECTED`.
 
@@ -374,6 +375,7 @@ Use these to find the right events and attributes before building a segment or r
 | Personalize content | _"Write the email greeting with a first-name fallback and mention the user's city."_ |
 | Create a segment | _"Create a segment of users who opened an email in the last 7 days but didn't purchase."_ |
 | Check segment reach | _"How many reachable users are in my 'Cart abandoners' segment?"_ |
+| Review In-App and OSM campaigns | _"List my active In-App and OSM campaigns, and show what triggers each one and how often it can show."_ |
 | Review a flow | _"Show me the steps and current status of the onboarding flow."_ |
 | Analyze a flow | _"How is the win-back flow performing by channel over the last 2 weeks?"_ |
 | Check performance | _"What's the CTR for my email campaigns over the last 2 weeks?"_ |
@@ -438,8 +440,9 @@ Rate limiting can still occur at the platform level.
 ### Other Limitations
 
 - **Publishing** a campaign is not available through the MCP — drafts are published from the MoEngage dashboard.
-- **Campaign creation is Push and Email only.** SMS, Webhook, and WhatsApp campaigns are searchable and analyzable, but must be created and edited in the MoEngage dashboard.
-- **The campaign `channel` filter accepts Push, Email, SMS, and MMS only.** WhatsApp and Webhook campaigns cannot be filtered by channel — omit the filter to include them in results. WhatsApp is supported elsewhere: flow analytics covers WhatsApp, and WhatsApp appears in segment reachability counts.
+- **Campaign creation is Push and Email only.** SMS, Webhook, and WhatsApp campaigns are searchable and analyzable, and In-App and OSM campaigns are searchable, but all of them must be created and edited in the MoEngage dashboard.
+- **In-App and OSM drafts are not searchable.** `search_campaigns` returns published In-App and OSM campaigns only, even when `DRAFT` is in the status filter.
+- **The campaign `channel` filter accepts Push, Email, SMS, MMS, RCS, WhatsApp, In-App, OSM, and Web Personalization.** It does not accept Webhook.
 - **Date range** for campaign analytics is limited to **30 days** per query; flow analytics allows up to **90 days**.
 - **Batch size**: `get_campaign_stats` accepts up to **50 campaign IDs** per request.
 - **Content size**: email HTML can be large (10–50 KB); fetch full content deliberately.

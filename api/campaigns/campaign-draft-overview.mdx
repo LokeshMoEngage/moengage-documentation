@@ -9,7 +9,7 @@ import ApiIpWhitelisting from '/snippets/api-ip-whitelisting.mdx';
 
 The Campaigns API (V5) lets you build campaigns incrementally rather than submitting a complete payload in a single request. Create a campaign in draft state, then add content, audience segments, trigger conditions, and scheduling across subsequent calls. Once the campaign is ready, validate its configuration, send test messages, and publish it.
 
-Include an `Idempotency-Key` (UUID v4) on all POST and PATCH requests to ensure safe retries. [Trigger Message](/api/trigger/trigger-message) also requires the header, but does not deduplicate on it in this release, so a retry sends the message again.
+Include an `Idempotency-Key` (UUID v4) on POST and PATCH requests to ensure safe retries. Search Campaigns, Get Campaign Meta, and Validate Campaign do not require it. [Trigger Message](/api/trigger/trigger-message) also requires the header, but does not deduplicate on it in this release, so a retry sends the message again.
 
 ## Supported channels and delivery types
 
@@ -18,12 +18,17 @@ Channel support varies by operation:
 | Operation | Supported channels |
 | :--- | :--- |
 | Create Campaign, Update Campaign, Validate Campaign | `EMAIL`, `PUSH` (Android, iOS, Web) |
-| Get Campaign, Search Campaigns, Get Campaign Meta | `EMAIL`, `PUSH`, `SMS`, `WHATSAPP`, `FACEBOOK`, `GOOGLE ADS`, `CONNECTORS` |
+| Get Campaign, Search Campaigns | `EMAIL`, `PUSH`, `SMS`, `WHATSAPP`, `FACEBOOK`, `GOOGLE ADS`, `CONNECTORS`, `IN_APP`, `ON_SITE` |
+| Get Campaign Meta | `EMAIL`, `PUSH`, `SMS`, `WHATSAPP`, `FACEBOOK`, `GOOGLE ADS`, `CONNECTORS` |
 | Test Campaign | `EMAIL`, `PUSH` |
 | Personalized Preview | `EMAIL`, `PUSH`, `SMS` |
 
 <Note>
 SMS campaign creation and update are not supported in V5. Use the MoEngage dashboard or the V1 API to create and manage SMS campaigns. Existing SMS campaigns can be retrieved, searched, and previewed via V5.
+</Note>
+
+<Note>
+In-App and On-Site Messaging (OSM) campaigns are read-only in V5. You can retrieve and search them, but you create and manage them in the MoEngage dashboard.
 </Note>
 
 **Supported delivery types:**
@@ -307,7 +312,7 @@ Each endpoint page lists the minimum permission it needs. Refer to [API Key Dash
     Check the `flow_name` and `flow_id` fields in the response. If these fields are present, the campaign is a node within a flow.
   </Accordion>
   <Accordion title="How does campaign versioning affect search results?">
-    When campaign versioning is enabled, each published revision appears as a separate document in search results, all sharing the same `campaign_id`. You can filter by `version_number` in the `campaign_fields` object to narrow results to a specific version.
+    When campaign versioning is enabled, each published revision appears as a separate document in search results, all sharing the same `campaign_id`. You can filter by `version_number` in the `campaign_fields` object to narrow results to a specific version. The `version_number` filter requires `id` or `name` in the same `campaign_fields` object.
   </Accordion>
   <Accordion title="How do I search for SMS campaigns?">
     Include `"SMS"` in the `campaign_fields.channels` array. Matching results return `channel: SMS` and include SMS-specific fields, `connector` (connector type and name) and `sender_name`, in each campaign object. Note that SMS campaign creation and update are not supported in V5; this endpoint retrieves existing SMS campaigns only.

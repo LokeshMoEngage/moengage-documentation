@@ -168,7 +168,7 @@ components:
       in: header
       required: false
       description: |
-        UUID v4. Required on all `POST` and `PATCH` requests except `POST /v5/campaigns/{campaign_id}/validate`. Repeating the same key returns the same response body.
+        UUID v4. Required on all `POST` and `PATCH` requests except Search Campaigns (`POST /v5/campaigns/search`), Get Campaign Meta (`POST /v5/campaigns/meta`), and Validate Campaign (`POST /v5/campaigns/{campaign_id}/validate`). Repeating the same key returns the same response body.
       schema:
         type: string
         format: uuid
@@ -177,7 +177,7 @@ components:
       in: header
       required: true
       description: |
-        UUID v4. Required on all `POST` and `PATCH` requests except `POST /v5/campaigns/{campaign_id}/validate`. Repeating the same key returns the same response body.
+        UUID v4. Required on all `POST` and `PATCH` requests except Search Campaigns (`POST /v5/campaigns/search`), Get Campaign Meta (`POST /v5/campaigns/meta`), and Validate Campaign (`POST /v5/campaigns/{campaign_id}/validate`). Repeating the same key returns the same response body.
       schema:
         type: string
         format: uuid
@@ -203,7 +203,7 @@ components:
             code:
               type: string
               description: Machine-readable error code. Branch on this value rather than matching on `message`, which can change.
-              enum: [VALIDATION_FAILED, UNPROCESSABLE_ENTITY, BAD_REQUEST, RATE_LIMITED, UNAUTHORIZED, INTERNAL_ERROR, FORBIDDEN]
+              enum: [VALIDATION_FAILED, UNPROCESSABLE_ENTITY, BAD_REQUEST, RATE_LIMITED, UNAUTHORIZED, INTERNAL_ERROR, FORBIDDEN, NOT_FOUND]
             message:
               type: string
               description: Human-readable explanation of the failure, intended for logs and debugging.
@@ -540,9 +540,7 @@ components:
           type: boolean
           default: false
           description: |
-            When `true`, includes campaigns in `ARCHIVED` status in search results.
-            By default, archived campaigns are excluded even if `ARCHIVED` is not in
-            `campaign_fields.status`.
+            When `true`, includes archived campaigns in search results. This is the only way to return archived campaigns; `ARCHIVED` is not a valid `campaign_fields.status` value.
 
             Defaults to `false`.
 
@@ -563,6 +561,8 @@ components:
             The page number to retrieve (1-indexed).
 
             For example, with 200 campaigns and a limit of 10, there are 20 pages.
+
+            When the results can include In-App, OSM, or Web Personalization campaigns (`channels` is omitted or includes `IN_APP`, `ON_SITE`, or `WEBP`), `page` × `limit` must be 5,000 or less. Deeper pages return a `400` error.
           minimum: 1
           example: 1
           
@@ -570,29 +570,25 @@ components:
       type: object
       description: |
         Filter criteria for searching campaigns.
-
-        The following filter field names changed from V1 to V5:
-        - `id` (V1, string) is `ids` in V5 (array of strings). Pass a single-element array to replicate V1 single-ID filtering.
-        - `delivery_type` (V1) is `campaign_delivery_type` in V5.
-
-        All other V1 filter fields (`channels`, `created_by`, `created_date`, `name`, `status`, `tags`) use the same names in V5.
       properties:
-        ids:
-          type: array
-          items:
-            type: string
+        id:
+          type: string
           description: |
-            Filter by one or more campaign IDs.
-
-            In V1, this field was `id` (a single string). In V5, it is `ids` (an array). For single-campaign retrieval, `GET /v5/campaigns/{campaign_id}` is the preferred endpoint.
-
-          example: ["64a1b2c3d4e5f6a7b8c9d0e1"]
+            Filter by a single campaign ID. To retrieve one campaign, `GET /v5/campaigns/{campaign_id}` is the preferred endpoint.
+          example: "64a1b2c3d4e5f6a7b8c9d0e1"
         channels:
           type: array
           items:
             type: string
-            enum: [EMAIL, PUSH]
-          description: Include campaigns for any of these channels.
+            enum: [EMAIL, PUSH, SMS, IN_APP, ON_SITE, WEBP]
+          description: |
+            Include campaigns for any of these channels.
+
+            Use `IN_APP` for In-App campaigns and `ON_SITE` for On-Site Messaging (OSM) campaigns. If you omit this field, In-App and OSM campaigns are included in the results alongside Push, Email, and SMS.
+
+            Omitting this field also returns Web Personalization campaigns (`channel` is `WEBP`), with their content under the `webp` key. Use `WEBP` to filter on them.
+
+            If you name `IN_APP`, `ON_SITE`, or `WEBP` and those campaigns cannot be read, the request fails with a `500` error. If you omit this field, the other channels' campaigns are still returned.
           example: ["PUSH", "EMAIL"]
         created_by:
           type: array
@@ -615,7 +611,7 @@ components:
               format: date-time
               description: End of the creation date range (ISO 8601 format).
               example: "2024-12-31T23:59:59"
-        campaign_delivery_type:
+        delivery_type:
           type: array
           items:
             type: string
@@ -625,7 +621,7 @@ components:
 
             Filter on `API_TRIGGERED` to list your Messaging API shells.
 
-            In V1, this field was `delivery_type`. In V5, it is `campaign_delivery_type`.
+            For In-App and OSM campaigns, only `PERIODIC` matches. Any other value leaves them out of the results.
           example: ["ONE_TIME", "PERIODIC"]
         name:
           type: string
@@ -635,11 +631,15 @@ components:
           type: array
           items:
             type: string
-            enum: [DRAFT, ACTIVE, SCHEDULED, PAUSED, SENT, SENDING, STOPPED, ARCHIVED]
+            enum: [DRAFT, ACTIVE, SCHEDULED, PAUSED, SENT, SENDING, STOPPED, EXPIRED, NOT_SENT, UNDER_REVIEW, REJECTED]
           description: |
             Include campaigns in any of these statuses.
 
-            Drafts are only returned when `DRAFT` is explicitly included here.
+            Drafts are only returned when `DRAFT` is explicitly included here. In-App and OSM drafts are never returned.
+
+            For In-App and OSM campaigns, `EXPIRED` returns campaigns whose expiry time has passed.
+
+            `ARCHIVED` is not a valid value and returns a `400` error. To include archived campaigns, set `include_archive_campaigns` to `true`.
 
         tags:
           type: array
@@ -651,6 +651,10 @@ components:
           type: integer
           description: |
             Filter by campaign version. Only applies when campaign versioning is enabled for your workspace. Omit to include all versions.
+
+            Requires `id` or `name` in `campaign_fields`; otherwise, the request returns a `400` error.
+
+            In-App, OSM, and Web Personalization campaigns have no version. If `channels` includes `IN_APP`, `ON_SITE`, or `WEBP`, the request returns a `400` error. If you omit `channels`, these campaigns are left out of the results.
 
 
     MetaV5Request:
@@ -732,8 +736,10 @@ components:
               description: End of the creation date range (ISO 8601 format).
               example: "2024-12-31T23:59:59"
         delivery_type:
-          type: string
-          enum: [ONE_TIME, PERIODIC, EVENT_TRIGGERED, BUSINESS_EVENT_TRIGGERED, DEVICE_TRIGGERED, LOCATION_TRIGGERED, API_TRIGGERED]
+          type: array
+          items:
+            type: string
+            enum: [ONE_TIME, PERIODIC, EVENT_TRIGGERED, BUSINESS_EVENT_TRIGGERED, DEVICE_TRIGGERED, LOCATION_TRIGGERED, API_TRIGGERED]
           description: |
             Filter campaigns by delivery type.
 
@@ -3303,14 +3309,15 @@ components:
           type: string
           description: |
             A single custom UTM parameter value. For multiple custom parameters, pass them as
-            separate top-level keys inside the `utm_params` object using arbitrary `utm_`-prefixed
-            names (for example, `utm_cust`, `utm_c1ust`, `utm_c2ust`). A maximum of 5 custom
-            parameters is supported in total.
+            separate top-level keys inside the `utm_params` object. Key names are arbitrary; the
+            `utm_` prefix is optional (for example, `utm_cust` or `campaign_source`). A maximum of 5
+            custom parameters is supported in total.
       additionalProperties:
         type: string
         description: |
-          Arbitrary custom UTM parameters with `utm_`-prefixed key names (for example, `utm_cust`,
-          `utm_c1ust`). Up to 5 custom parameters are supported in total across all custom keys.
+          Arbitrary custom UTM parameters. Key names are arbitrary; the `utm_` prefix is optional
+          (for example, `utm_cust` or `campaign_source`). Up to 5 custom parameters are supported
+          in total across all custom keys.
 
     Connector:
       type: object
@@ -3411,6 +3418,7 @@ components:
           example: 100000
 
     CampaignDetailsResponse:
+      title: Push, Email, and SMS
       type: object
       description: |
         Detailed information about a campaign returned by GET `/v5/campaigns/{campaign_id}` and
@@ -3443,7 +3451,7 @@ components:
           type: string
           enum: [DRAFT, ACTIVE, SCHEDULED, PAUSED, SENT, SENDING, STOPPED, ARCHIVED]
           description: The current status of the campaign.
-        channel: 
+        channel:
           type: string
           enum: [PUSH, EMAIL, SMS]
           description: The communication channel.
@@ -3559,6 +3567,410 @@ components:
             
             Only applicable for SMS campaigns.
         campaign_audience_limit: { $ref: '#/components/schemas/CampaignAudienceLimit' }
+
+    InAppCampaignDetailsResponse:
+      title: In-App
+      type: object
+      description: |
+        An In-App campaign returned by Get Campaign and Search Campaigns. In-App campaigns are read-only through the API; you create and manage them in the MoEngage dashboard.
+      properties:
+        id:
+          type: string
+          description: The unique identifier of the campaign. Returned by Get Campaign.
+          example: "64a1b2c3d4e5f6a7b8c9d0e4"
+        campaign_id:
+          type: string
+          description: The unique identifier of the campaign. Returned in Search Campaigns results, in place of `id`.
+          example: "64a1b2c3d4e5f6a7b8c9d0e4"
+        status:
+          type: string
+          description: The display status of the campaign, for example `Active` or `Archived`.
+          example: "Active"
+        channel:
+          type: string
+          enum: [IN_APP]
+          description: The communication channel.
+        campaign_delivery_type:
+          type: string
+          enum: [PERIODIC]
+          description: The delivery type. Present only for periodic campaigns.
+        created_by:
+          type: string
+          format: email
+          description: The email ID of the user who created the campaign.
+        updated_by:
+          type: string
+          format: email
+          description: The email ID of the user who last updated the campaign. Returned by Get Campaign.
+        created_at:
+          type: string
+          description: The timestamp when the campaign was created, in UTC.
+          example: "2024-07-04 08:00:54"
+        updated_at:
+          type: string
+          description: The timestamp when the campaign was last updated, in UTC. Returned by Get Campaign.
+          example: "2024-07-04 09:15:00"
+        sent_time:
+          type: string
+          description: The timestamp when the campaign started, in UTC. Returned in Search Campaigns results.
+          example: "2024-07-04 08:00:54"
+        flow_id:
+          type: string
+          description: The flow ID, for flow campaigns. Returned in Search Campaigns results when `include_child_campaigns` is `true`.
+        flow_name:
+          type: string
+          description: The flow name, for flow campaigns. Returned in Search Campaigns results when `include_child_campaigns` is `true`.
+        parent_id:
+          type: string
+          description: The campaign ID of the parent campaign, for periodic child campaigns. Returned in Search Campaigns results when `include_child_campaigns` is `true`.
+        basic_details:
+          type: object
+          description: Basic campaign settings.
+          properties:
+            name:
+              type: string
+              description: The campaign name.
+            team:
+              type: string
+              description: The team the campaign belongs to. Present only when set.
+            tags:
+              type: array
+              items: { type: string }
+              description: The campaign tags. Present only when set.
+            platforms:
+              type: array
+              items: { type: string }
+              description: The platforms the campaign targets. Present only when set.
+              example: ["ANDROID", "iOS"]
+        campaign_audience_limit: { $ref: '#/components/schemas/CampaignAudienceLimit' }
+        trigger_condition:
+          type: object
+          description: The conditions that show the message. Omitted when the campaign has no trigger type, conditions, delay, or wait time.
+          properties:
+            trigger_type:
+              type: string
+              enum: [APP_OPEN, CUSTOM_EVENT, PAGE_LOAD, EXIT_INTENT, SESSION_EVENT, PUSH_TO_INAPP]
+              description: The event type that shows the message.
+              example: "APP_OPEN"
+            included_filters:
+              type: object
+              description: The events that show the message. An app-open campaign with no stored trigger has no `included_filters`.
+            secondary_included_filters:
+              type: object
+              description: Further conditions the user must meet.
+            url_included_filters:
+              type: object
+              description: The page URL conditions.
+            session_included_filters:
+              type: object
+              description: The session conditions.
+            trigger_delay_type:
+              type: string
+              enum: [ASAP, DELAY]
+              description: Whether the message shows as soon as the trigger occurs or after a delay.
+              example: "ASAP"
+            trigger_delay_value:
+              type: integer
+              description: The delay before the message shows.
+            trigger_delay_granularity:
+              type: string
+              description: The unit of `trigger_delay_value`, for example `SECONDS`.
+            trigger_relation:
+              type: string
+              enum: [AFTER, BEFORE]
+              description: How the delay relates to the trigger event.
+            trigger_attr:
+              type: string
+              description: The attribute value of the trigger, for example `If Action`. This is the same field as in Push and Email trigger conditions.
+            trigger_wait_value:
+              type: integer
+              description: The wait time set on the trigger.
+            trigger_wait_granularity:
+              type: string
+              description: The unit of `trigger_wait_value`.
+        segmentation_details: { $ref: '#/components/schemas/SegmentationDetails' }
+        control_group_details: { $ref: '#/components/schemas/ControlGroupDetails' }
+        utm_params: { $ref: '#/components/schemas/UTMParams' }
+        campaign_content:
+          type: object
+          description: The campaign content, including locales and variations.
+          properties:
+            locales:
+              type: array
+              items: { type: string }
+              description: The locale names configured on the campaign.
+            variation_details:
+              type: object
+              description: The variation split, for campaigns with more than one variation.
+            content:
+              type: object
+              description: |
+                Each variation's template, under the `in_app` key. When the campaign has more than one variation, each template is nested under `variation_1`, `variation_2`, and so on. When the campaign has locales besides the default, each is nested under the locale name, with `default` for the default locale.
+
+                Each template carries `template_type`, `template_name`, `template_description`, `inapp_type`, `persistent`, `floating`, and `variation_description`, and its per-platform layout in `platform_wise_templates`. The layout is the template that the dashboard editor saves: `containers`, `widgets`, `styles`, `actions`, `contents`, and `image_links`, which reference each other with `_ref` paths. For example, a widget with `"_ref": "#/actions/d_Dismiss"` runs the action stored under the key `d_Dismiss`.
+        conversion_goal_details: { $ref: '#/components/schemas/ConversionGoalDetails' }
+        scheduling_details:
+          type: object
+          description: The campaign schedule.
+          properties:
+            delivery_type:
+              type: string
+              enum: [ASAP, AT_FIXED_TIME]
+              description: Whether the campaign starts immediately or at a fixed time.
+            start_time:
+              type: string
+              description: The start time, as wall-clock time in the campaign time zone.
+              example: "2024-07-04T13:30:00"
+            expiry_time:
+              type: string
+              description: The expiry time, as wall-clock time in the campaign time zone. Omitted when the campaign never expires.
+              example: "2024-08-04T13:30:00"
+            timezone:
+              type: string
+              description: The campaign time zone.
+              example: "Asia/Kolkata"
+            periodic_details:
+              description: The periodic schedule. Present only for periodic campaigns. Uses the same shape as `PeriodicDetails`, except that `no_of_occurences` is not returned.
+              allOf:
+                - $ref: '#/components/schemas/PeriodicDetails'
+        delivery_controls:
+          type: object
+          description: The display and frequency-capping settings.
+          properties:
+            ignore_minimum_delay:
+              type: boolean
+              description: Whether the campaign ignores the global minimum delay, the workspace-level minimum gap between any two messages. Shown in the dashboard as **Ignore global minimum delay**.
+            ignore_frequency_capping:
+              type: boolean
+              description: Whether the campaign ignores the workspace frequency-capping limit. Shown in the dashboard as **Ignore frequency capping**.
+            count_for_frequency_capping:
+              type: boolean
+              description: Applies only when `ignore_frequency_capping` is `true`. Whether this campaign's displays still count toward the frequency-capping limit. Always `false` when `ignore_frequency_capping` is `false`. Shown in the dashboard as **Count for frequency capping**.
+            priority:
+              type: integer
+              enum: [1, 2, 3, 4, 5]
+              description: |
+                The campaign priority. When several campaigns qualify for the same trigger, the campaign with the higher priority shows. The values map to the dashboard's **Campaign Priority** levels:
+
+                - `5`: Critical
+                - `4`: High
+                - `3`: Medium
+                - `2`: Normal
+                - `1`: Low
+
+                Present only when set.
+            max_shows:
+              type: integer
+              description: The maximum number of times a user can see messages from this campaign. The count is tracked per device. Present only when set.
+            min_delay_seconds:
+              type: integer
+              description: The minimum delay, in seconds, between two messages of this campaign. Present only when set.
+            dismiss_interval_seconds:
+              type: integer
+              description: The time, in seconds, after which the message is dismissed automatically, even if the user does not act on it. Shown in the dashboard as **Auto dismiss message after**. Present only when set.
+
+    OsmCampaignDetailsResponse:
+      title: OSM
+      type: object
+      description: |
+        An On-Site Messaging (OSM) campaign returned by Get Campaign and Search Campaigns. OSM campaigns are read-only through the API; you create and manage them in the MoEngage dashboard.
+      properties:
+        id:
+          type: string
+          description: The unique identifier of the campaign. Returned by Get Campaign.
+          example: "64a1b2c3d4e5f6a7b8c9d0e5"
+        campaign_id:
+          type: string
+          description: The unique identifier of the campaign. Returned in Search Campaigns results, in place of `id`.
+          example: "64a1b2c3d4e5f6a7b8c9d0e5"
+        status:
+          type: string
+          description: The display status of the campaign, for example `Active` or `Archived`.
+          example: "Active"
+        channel:
+          type: string
+          enum: [ON_SITE]
+          description: The communication channel.
+        campaign_delivery_type:
+          type: string
+          enum: [PERIODIC]
+          description: The delivery type. Present only for periodic campaigns.
+        created_by:
+          type: string
+          format: email
+          description: The email ID of the user who created the campaign.
+        updated_by:
+          type: string
+          format: email
+          description: The email ID of the user who last updated the campaign. Returned by Get Campaign.
+        created_at:
+          type: string
+          description: The timestamp when the campaign was created, in UTC.
+          example: "2024-07-04 08:00:54"
+        updated_at:
+          type: string
+          description: The timestamp when the campaign was last updated, in UTC. Returned by Get Campaign.
+          example: "2024-07-04 09:15:00"
+        sent_time:
+          type: string
+          description: The timestamp when the campaign started, in UTC. Returned in Search Campaigns results.
+          example: "2024-07-04 08:00:54"
+        flow_id:
+          type: string
+          description: The flow ID, for flow campaigns. Returned in Search Campaigns results when `include_child_campaigns` is `true`.
+        flow_name:
+          type: string
+          description: The flow name, for flow campaigns. Returned in Search Campaigns results when `include_child_campaigns` is `true`.
+        parent_id:
+          type: string
+          description: The campaign ID of the parent campaign, for periodic child campaigns. Returned in Search Campaigns results when `include_child_campaigns` is `true`.
+        basic_details:
+          type: object
+          description: Basic campaign settings.
+          properties:
+            name:
+              type: string
+              description: The campaign name.
+            team:
+              type: string
+              description: The team the campaign belongs to. Present only when set.
+            tags:
+              type: array
+              items: { type: string }
+              description: The campaign tags. Present only when set.
+            platforms:
+              type: array
+              items: { type: string }
+              description: The platforms the campaign targets. Present only when set.
+              example: ["web", "mweb"]
+        campaign_audience_limit: { $ref: '#/components/schemas/CampaignAudienceLimit' }
+        trigger_condition:
+          type: object
+          description: The conditions that show the message. Omitted when the campaign has no trigger type, conditions, delay, or wait time.
+          properties:
+            trigger_type:
+              type: string
+              enum: [APP_OPEN, CUSTOM_EVENT, PAGE_LOAD, EXIT_INTENT, SESSION_EVENT, PUSH_TO_INAPP]
+              description: The event type that shows the message.
+              example: "PAGE_LOAD"
+            included_filters:
+              type: object
+              description: The events that show the message. An app-open campaign with no stored trigger has no `included_filters`.
+            secondary_included_filters:
+              type: object
+              description: Further conditions the user must meet.
+            url_included_filters:
+              type: object
+              description: The page URL conditions.
+            session_included_filters:
+              type: object
+              description: The session conditions.
+            trigger_delay_type:
+              type: string
+              enum: [ASAP, DELAY]
+              description: Whether the message shows as soon as the trigger occurs or after a delay.
+              example: "ASAP"
+            trigger_delay_value:
+              type: integer
+              description: The delay before the message shows.
+            trigger_delay_granularity:
+              type: string
+              description: The unit of `trigger_delay_value`, for example `SECONDS`.
+            trigger_relation:
+              type: string
+              enum: [AFTER, BEFORE]
+              description: How the delay relates to the trigger event.
+            trigger_attr:
+              type: string
+              description: The attribute value of the trigger, for example `If Action`. This is the same field as in Push and Email trigger conditions.
+            trigger_wait_value:
+              type: integer
+              description: The wait time set on the trigger.
+            trigger_wait_granularity:
+              type: string
+              description: The unit of `trigger_wait_value`.
+        segmentation_details: { $ref: '#/components/schemas/SegmentationDetails' }
+        control_group_details: { $ref: '#/components/schemas/ControlGroupDetails' }
+        utm_params: { $ref: '#/components/schemas/UTMParams' }
+        campaign_content:
+          type: object
+          description: The campaign content, including locales and variations.
+          properties:
+            locales:
+              type: array
+              items: { type: string }
+              description: The locale names configured on the campaign.
+            variation_details:
+              type: object
+              description: The variation split, for campaigns with more than one variation.
+            content:
+              type: object
+              description: |
+                Each variation's template, under the `on_site` key. When the campaign has more than one variation, each template is nested under `variation_1`, `variation_2`, and so on. When the campaign has locales besides the default, each is nested under the locale name, with `default` for the default locale.
+
+                Each template carries `template_type`, `template_name`, `template_description`, `inapp_type`, `persistent`, `floating`, and `variation_description`, and its per-platform layout in `platform_wise_templates`. The layout is the template that the dashboard editor saves: `containers`, `widgets`, `styles`, `actions`, `contents`, and `image_links`, which reference each other with `_ref` paths. For example, a widget with `"_ref": "#/actions/d_Dismiss"` runs the action stored under the key `d_Dismiss`.
+
+                Version 1 OSM campaigns return an empty `campaign_content`.
+        conversion_goal_details: { $ref: '#/components/schemas/ConversionGoalDetails' }
+        scheduling_details:
+          type: object
+          description: The campaign schedule.
+          properties:
+            delivery_type:
+              type: string
+              enum: [ASAP, AT_FIXED_TIME]
+              description: Whether the campaign starts immediately or at a fixed time.
+            start_time:
+              type: string
+              description: The start time, as wall-clock time in the campaign time zone.
+              example: "2024-07-04T13:30:00"
+            expiry_time:
+              type: string
+              description: The expiry time, as wall-clock time in the campaign time zone. Omitted when the campaign never expires.
+              example: "2024-08-04T13:30:00"
+            timezone:
+              type: string
+              description: The campaign time zone.
+              example: "Asia/Kolkata"
+            periodic_details:
+              description: The periodic schedule. Present only for periodic campaigns. Uses the same shape as `PeriodicDetails`, except that `no_of_occurences` is not returned.
+              allOf:
+                - $ref: '#/components/schemas/PeriodicDetails'
+        delivery_controls:
+          type: object
+          description: The display and frequency-capping settings.
+          properties:
+            ignore_minimum_delay:
+              type: boolean
+              description: Whether the campaign ignores the global minimum delay, the workspace-level minimum gap between any two messages. Shown in the dashboard as **Ignore global minimum delay**.
+            ignore_frequency_capping:
+              type: boolean
+              description: Whether the campaign ignores the workspace frequency-capping limit. Shown in the dashboard as **Ignore frequency capping**.
+            count_for_frequency_capping:
+              type: boolean
+              description: Applies only when `ignore_frequency_capping` is `true`. Whether this campaign's displays still count toward the frequency-capping limit. Always `false` when `ignore_frequency_capping` is `false`. Shown in the dashboard as **Count for frequency capping**.
+            priority:
+              type: integer
+              enum: [1, 2, 3, 4, 5]
+              description: |
+                The campaign priority. When several campaigns qualify for the same trigger, the campaign with the higher priority shows. The values map to the dashboard's **Campaign Priority** levels:
+
+                - `5`: Critical
+                - `4`: High
+                - `3`: Medium
+                - `2`: Normal
+                - `1`: Low
+
+                Present only when set.
+            max_shows:
+              type: integer
+              description: The maximum number of times a user can see messages from this campaign. The count is tracked per device. Present only when set.
+            min_delay_seconds:
+              type: integer
+              description: The minimum delay, in seconds, between two messages of this campaign. Present only when set.
+            dismiss_interval_seconds:
+              type: integer
+              description: The time, in seconds, after which the message is dismissed automatically, even if the user does not act on it. Shown in the dashboard as **Auto dismiss message after**. Present only when set.
 
     CampaignMetaResponseV5:
       type: object
@@ -3739,7 +4151,11 @@ components:
       properties:
         campaigns:
           type: array
-          items: { $ref: '#/components/schemas/CampaignDetailsResponse' }
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/CampaignDetailsResponse'
+              - $ref: '#/components/schemas/InAppCampaignDetailsResponse'
+              - $ref: '#/components/schemas/OsmCampaignDetailsResponse'
 
     CampaignMetaListResponseData:
       type: object
@@ -5406,6 +5822,20 @@ paths:
               -H 'Authorization: Basic {{auth_token}}' \
               -H 'MOE-APPKEY: {{workspace_id}}' \
               -H 'X-MOE-Request-Id: {{request_id}}'
+        - lang: Shell
+          label: Get an In-App campaign (cURL)
+          source: |
+            curl -X GET 'https://api-{dc}.moengage.com/v5/campaigns/{{inapp_campaign_id}}' \
+              -H 'Authorization: Basic {{auth_token}}' \
+              -H 'MOE-APPKEY: {{workspace_id}}' \
+              -H 'X-MOE-Request-Id: {{request_id}}'
+        - lang: Shell
+          label: Get an OSM campaign (cURL)
+          source: |
+            curl -X GET 'https://api-{dc}.moengage.com/v5/campaigns/{{osm_campaign_id}}' \
+              -H 'Authorization: Basic {{auth_token}}' \
+              -H 'MOE-APPKEY: {{workspace_id}}' \
+              -H 'X-MOE-Request-Id: {{request_id}}'
       tags:
         - Get Campaign Details
       parameters:
@@ -5424,17 +5854,37 @@ paths:
             get_sms_campaign:
               summary: Get an SMS campaign
               value: "{{sms_campaign_id}}"
+            get_inapp_campaign:
+              summary: Get an In-App campaign
+              value: "{{inapp_campaign_id}}"
+            get_osm_campaign:
+              summary: Get an OSM campaign
+              value: "{{osm_campaign_id}}"
       responses:
         '200':
           description: Campaign details retrieved successfully.
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/V5SuccessEnvelope'
-                  - type: object
+                oneOf:
+                  - title: Push, Email, and SMS
+                    type: object
                     properties:
+                      response_id: { type: string }
+                      type: { type: string, example: "campaign" }
                       data: { $ref: '#/components/schemas/CampaignDetailsResponse' }
+                  - title: In-App
+                    type: object
+                    properties:
+                      response_id: { type: string }
+                      type: { type: string, example: "campaign" }
+                      data: { $ref: '#/components/schemas/InAppCampaignDetailsResponse' }
+                  - title: OSM
+                    type: object
+                    properties:
+                      response_id: { type: string }
+                      type: { type: string, example: "campaign" }
+                      data: { $ref: '#/components/schemas/OsmCampaignDetailsResponse' }
               examples:
                 scheduled_push_campaign:
                   summary: Scheduled one-time Push campaign (Android + iOS)
@@ -5589,6 +6039,195 @@ paths:
                         utm_source: "moengage"
                         utm_medium: "email"
                         utm_campaign: "order_confirmation"
+                active_inapp_campaign:
+                  summary: Active In-App campaign (pop-up, Android + iOS)
+                  description: The `platform_wise_templates` payload is shortened. The full response carries the complete template for each platform.
+                  value:
+                    response_id: "abc-103"
+                    type: "campaign"
+                    data:
+                      id: "64a1b2c3d4e5f6a7b8c9d0e4"
+                      status: "Active"
+                      channel: "IN_APP"
+                      created_by: "marketer@example.com"
+                      updated_by: "marketer@example.com"
+                      created_at: "2024-07-04 08:00:54"
+                      updated_at: "2024-07-04 09:15:00"
+                      basic_details:
+                        name: "App open welcome offer"
+                        team: "Growth Team"
+                        platforms: ["ANDROID", "iOS"]
+                      trigger_condition:
+                        trigger_type: "APP_OPEN"
+                        trigger_delay_type: "ASAP"
+                        included_filters:
+                          filter_operator: "or"
+                          filters:
+                            - filter_type: "actions"
+                              action_name: "APP_OPEN"
+                              executed: true
+                              execution:
+                                type: "atleast"
+                                count: 1
+                              attributes:
+                                filter_operator: "and"
+                                filters: []
+                      segmentation_details:
+                        is_all_user_campaign: true
+                        excluded_filters: {}
+                      control_group_details:
+                        is_global_control_group_enabled: false
+                        is_campaign_control_group_enabled: false
+                        campaign_control_group_percentage: 0
+                      campaign_audience_limit:
+                        is_campaign_audience_limit_enabled: false
+                      campaign_content:
+                        locales: []
+                        variation_details: {}
+                        content:
+                          in_app:
+                            template_name: "template_2"
+                            template_description: "Popup - Text & Button"
+                            template_type: "POP_UP"
+                            template_alignment: "CENTER"
+                            inapp_type: "NATIVE"
+                            persistent: true
+                            floating: false
+                            variation_description: "Variation 1"
+                            platform_wise_templates:
+                              ANDROID:
+                                contents:
+                                  content1: "Get 20% off your next order with code WELCOME20"
+                                  content2: "SHOP NOW"
+                                actions:
+                                  d_Dismiss:
+                                    action_type: "DISMISS"
+                              iOS:
+                                contents:
+                                  content1: "Get 20% off your next order with code WELCOME20"
+                                  content2: "SHOP NOW"
+                                actions:
+                                  d_Dismiss:
+                                    action_type: "DISMISS"
+                      conversion_goal_details:
+                        attribution_window_in_hours: 36
+                        goals: []
+                      scheduling_details:
+                        delivery_type: "ASAP"
+                        start_time: "2024-07-04T13:30:00"
+                        expiry_time: "2024-08-04T13:30:00"
+                        timezone: "Asia/Kolkata"
+                      delivery_controls:
+                        ignore_minimum_delay: true
+                        ignore_frequency_capping: false
+                        count_for_frequency_capping: false
+                        priority: 3
+                        max_shows: 1
+                        min_delay_seconds: 900
+                        dismiss_interval_seconds: 60
+                      utm_params:
+                        utm_source: "moengage"
+                        utm_medium: "inapp"
+                        utm_campaign: "welcome_offer"
+                active_osm_campaign:
+                  summary: Active OSM campaign (banner, web + mobile web)
+                  description: The `platform_wise_templates` payload is shortened. The full response carries the complete template for each platform.
+                  value:
+                    response_id: "abc-104"
+                    type: "campaign"
+                    data:
+                      id: "64a1b2c3d4e5f6a7b8c9d0e5"
+                      status: "Active"
+                      channel: "ON_SITE"
+                      created_by: "marketer@example.com"
+                      updated_by: "marketer@example.com"
+                      created_at: "2024-07-04 08:00:54"
+                      updated_at: "2024-07-04 09:15:00"
+                      basic_details:
+                        name: "Homepage sale banner"
+                        team: "Growth Team"
+                        platforms: ["web", "mweb"]
+                      trigger_condition:
+                        trigger_type: "PAGE_LOAD"
+                        trigger_delay_type: "ASAP"
+                        included_filters:
+                          filter_operator: "or"
+                          filters:
+                            - filter_type: "actions"
+                              action_name: "MOE_PAGE_VIEWED"
+                              executed: true
+                              execution:
+                                type: "atleast"
+                                count: 1
+                              attributes:
+                                filter_operator: "and"
+                                filters: []
+                      segmentation_details:
+                        is_all_user_campaign: true
+                        excluded_filters: {}
+                      control_group_details:
+                        is_global_control_group_enabled: false
+                        is_campaign_control_group_enabled: false
+                        campaign_control_group_percentage: 0
+                      campaign_audience_limit:
+                        is_campaign_audience_limit_enabled: false
+                      campaign_content:
+                        locales: []
+                        variation_details: {}
+                        content:
+                          on_site:
+                            template_name: "Banner: Countdown timer with button"
+                            template_description: "Banner: Countdown timer with button"
+                            template_type: "BANNER"
+                            payload_type: "HTML"
+                            inapp_type: "NATIVE"
+                            persistent: false
+                            floating: false
+                            variation_description: "Variation 1"
+                            platform_wise_display_settings:
+                              web:
+                                cancellable: false
+                                display:
+                                  config:
+                                    blocking: true
+                                    scrollable: true
+                                    sticky: true
+                                    show_over_campaigns: true
+                                  rules:
+                                    uri_filters:
+                                      filter_operator: "and"
+                                      filters: []
+                            platform_wise_templates:
+                              web:
+                                html_json_payload: {}
+                                json_payload: {}
+                                display: {}
+                                position: {}
+                              mweb:
+                                html_json_payload: {}
+                                json_payload: {}
+                                display: {}
+                                position: {}
+                      conversion_goal_details:
+                        attribution_window_in_hours: 36
+                        goals: []
+                      scheduling_details:
+                        delivery_type: "ASAP"
+                        start_time: "2024-07-04T13:30:00"
+                        expiry_time: "2024-07-05T13:30:00"
+                        timezone: "Asia/Kolkata"
+                      delivery_controls:
+                        ignore_minimum_delay: true
+                        ignore_frequency_capping: false
+                        count_for_frequency_capping: false
+                        priority: 3
+                        max_shows: 1
+                        min_delay_seconds: 900
+                        dismiss_interval_seconds: 60
+                      utm_params:
+                        utm_source: "moengage"
+                        utm_medium: "osm"
+                        utm_campaign: "homepage_sale"
         '400':
           $ref: '#/components/responses/V5ValidationError'
         '401':
@@ -6755,7 +7394,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/MOE-APPKEY'
         - $ref: '#/components/parameters/X-MOE-Request-Id'
-        - $ref: '#/components/parameters/Idempotency-Key-Required'
+        - $ref: '#/components/parameters/Idempotency-Key'
       requestBody:
         description: |
           Provide the search criteria and pagination parameters for finding campaigns.
@@ -6781,7 +7420,7 @@ paths:
                   limit: 15
                   page: 1
                   campaign_fields:
-                    campaign_delivery_type:
+                    delivery_type:
                       - "ONE_TIME"
               filter_by_creation_date_range:
                 summary: Filter by creation date range
@@ -6800,8 +7439,7 @@ paths:
                   limit: 1
                   page: 1
                   campaign_fields:
-                    ids:
-                      - "{{campaign_id}}"
+                    id: "{{campaign_id}}"
               filter_by_campaign_name:
                 summary: Filter by campaign name
                 value:
@@ -6828,7 +7466,7 @@ paths:
                   campaign_fields:
                     channels:
                       - "PUSH"
-                    campaign_delivery_type:
+                    delivery_type:
                       - "ONE_TIME"
                     status:
                       - "ACTIVE"
@@ -6851,6 +7489,30 @@ paths:
                       - "PUSH"
                       - "EMAIL"
                   include_archive_campaigns: true
+              filter_inapp:
+                summary: Filter In-App campaigns
+                value:
+                  request_id: "{{request_id}}"
+                  limit: 15
+                  page: 1
+                  campaign_fields:
+                    channels:
+                      - "IN_APP"
+                    status:
+                      - "ACTIVE"
+                      - "SCHEDULED"
+              filter_osm:
+                summary: Filter OSM campaigns
+                value:
+                  request_id: "{{request_id}}"
+                  limit: 15
+                  page: 1
+                  campaign_fields:
+                    channels:
+                      - "ON_SITE"
+                    status:
+                      - "ACTIVE"
+                      - "SCHEDULED"
       responses:
         '200':
           description: Campaigns matching the filter criteria.
@@ -6907,6 +7569,68 @@ paths:
                           connector:
                             connector_type: "SENDGRID"
                             connector_name: "SendgridPrimary"
+                inapp_results:
+                  summary: In-App campaign results
+                  description: Shortened. Each In-App result also carries the full campaign body that Get Campaign returns.
+                  value:
+                    response_id: "resp-search-003"
+                    type: "campaign"
+                    data:
+                      campaigns:
+                        - campaign_id: "64a1b2c3d4e5f6a7b8c9d0e4"
+                          status: "Active"
+                          channel: "IN_APP"
+                          created_by: "marketer@example.com"
+                          created_at: "2024-07-04 08:00:54"
+                          sent_time: "2024-07-04 08:00:54"
+                          basic_details:
+                            name: "App open welcome offer"
+                            team: "Growth Team"
+                            platforms: ["ANDROID", "iOS"]
+                          trigger_condition:
+                            trigger_type: "APP_OPEN"
+                            trigger_delay_type: "ASAP"
+                          scheduling_details:
+                            delivery_type: "ASAP"
+                            start_time: "2024-07-04T13:30:00"
+                            expiry_time: "2024-08-04T13:30:00"
+                            timezone: "Asia/Kolkata"
+                          delivery_controls:
+                            priority: 3
+                            max_shows: 1
+                            min_delay_seconds: 900
+                            dismiss_interval_seconds: 60
+                osm_results:
+                  summary: OSM campaign results
+                  description: Shortened. Each OSM result also carries the full campaign body that Get Campaign returns.
+                  value:
+                    response_id: "resp-search-004"
+                    type: "campaign"
+                    data:
+                      campaigns:
+                        - campaign_id: "64a1b2c3d4e5f6a7b8c9d0e5"
+                          status: "Active"
+                          channel: "ON_SITE"
+                          created_by: "marketer@example.com"
+                          created_at: "2024-07-04 08:00:54"
+                          sent_time: "2024-07-04 08:00:54"
+                          basic_details:
+                            name: "Homepage sale banner"
+                            team: "Growth Team"
+                            platforms: ["web", "mweb"]
+                          trigger_condition:
+                            trigger_type: "PAGE_LOAD"
+                            trigger_delay_type: "ASAP"
+                          scheduling_details:
+                            delivery_type: "ASAP"
+                            start_time: "2024-07-04T13:30:00"
+                            expiry_time: "2024-07-05T13:30:00"
+                            timezone: "Asia/Kolkata"
+                          delivery_controls:
+                            priority: 3
+                            max_shows: 1
+                            min_delay_seconds: 900
+                            dismiss_interval_seconds: 60
         '400':
           $ref: '#/components/responses/V5ValidationError'
         '401':
@@ -6961,7 +7685,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/MOE-APPKEY'
         - $ref: '#/components/parameters/X-MOE-Request-Id'
-        - $ref: '#/components/parameters/Idempotency-Key-Required'
+        - $ref: '#/components/parameters/Idempotency-Key'
       requestBody:
         description: |
           Provide the search criteria for retrieving campaign metadata and reachability information.
@@ -7021,9 +7745,8 @@ paths:
                     channels:
                       - "PUSH"
                       - "EMAIL"
-                    campaign_delivery_type:
+                    delivery_type:
                       - "PERIODIC"
-                      - "BUSINESS_EVENT_TRIGGERED"
                   include_child_campaigns: true
               reachability:
                 summary: Reachability for a scheduled campaign
