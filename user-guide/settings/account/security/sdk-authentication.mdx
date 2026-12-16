@@ -1,6 +1,7 @@
 ---
 title: "SDK Authentication"
 description: "Protect your MoEngage data integrity with SDK Authentication using JWT tokens to validate user requests and block fraudulent app activity."
+keywords: "SDK Authentication, JWT, JSON Web Token, RS256, RS512, public key, private key, enforcement mode, Required mode, Disabled mode, user impersonation, data integrity, SDK security, minimum SDK version, migration guide"
 ---
 
 # Overview
@@ -13,9 +14,13 @@ Protect the integrity of your data with SDK Authentication. This security featur
 
 MoEngage automatically blocks any fraudulent or invalid data upon arrival (based on invalid JWT token), resulting in trustworthy user analytics and billing, free from corruption and malicious activity.
 
-The following image shows the SDK Authentication dashboard:
+The following image shows the SDK Authentication settings:
 
-![](/images/moengage_a14e89.png)
+![SDK Authentication tab on the Security page, showing the Disabled and Required mode cards and the Public key details section.](/images/moengage_a14e89.png)
+
+<Note>
+  SDK Authentication verifies requests only from **identified users**, meaning users for whom your app has called the SDK's identify method (such as `setUniqueId` or `identifyUser`) and supplied a valid JWT. Traffic from **guest (anonymous) users**, who have not yet been identified, is processed without authentication regardless of the enforcement mode. In addition, JWT applies only to event and user-attribute tracking calls. Background syncs sent by the SDK on your app's behalf are not JWT-signed. Protection against impersonation and unauthenticated data therefore applies only after a user has been identified and your app has supplied a valid JWT.
+</Note>
 
 ## Use Cases
 
@@ -55,7 +60,7 @@ When generating the JWT, you must include the following fields in the Header and
 | Field | Type | Keys | Required | Description |
 | --- | --- | --- | --- | --- |
 | sub | JSON | key | Yes | The key field within `sub` must match your User ID key (for example, uid). |
-|  |  | Value | Yes | The value field within `sub` must contain the User ID value you pass to the MoEngage SDK when calling the `changeUser` method. |
+|  |  | Value | Yes | The value field within `sub` must contain the User ID value you pass to the MoEngage SDK when identifying the user (for example, with `setUniqueId` or `identifyUser`, depending on your platform). |
 | exp | Int | NA | Yes | The expiration of when you want this token to expire (in epoch timestamp). |
 
 The following is an example for JWT Token and Payload:
@@ -117,18 +122,21 @@ Follow the steps below to configure and enable JWT authentication for your accou
 
 Before you begin the JWT authentication, ensure you have the following:
 
-1. **MoEngage SDK Integration**: Ensure your development team has integrated the latest version of the MoEngage SDK into your application. For more information, refer to the following platform documentation:
-   - [Android](/developer-guide/android-sdk/sdk-integration/advanced-or-optional/jwt-authentication)
-   - [iOS](/developer-guide/ios-sdk/sdk-integration/advanced/jwt-authentication)
-   - [React Native](/developer-guide/react-native-sdk/sdk-integration/advanced/jwt-authentication)
-   - [Flutter](/developer-guide/flutter-sdk/sdk-integration/advanced/jwt-authentication)
-   - [Capacitor](/developer-guide/capacitor-sdk/sdk-integration/advanced/jwt-authentication)
+1. **MoEngage SDK Integration**: Ensure your development team has integrated a JWT-capable version of the MoEngage SDK into your application. The following table lists the minimum version for each platform:
+
+   | Platform | Minimum version |
+   | --- | --- |
+   | [Android](/developer-guide/android-sdk/sdk-integration/advanced-or-optional/jwt-authentication) | 14.04.00 |
+   | [iOS](/developer-guide/ios-sdk/sdk-integration/advanced/jwt-authentication) | 10.08.0 |
+   | [React Native](/developer-guide/react-native-sdk/sdk-integration/advanced/jwt-authentication) (Core plugin) | 12.9.1 |
+   | [Flutter](/developer-guide/flutter-sdk/sdk-integration/advanced/jwt-authentication) (Core plugin) | 11.0.0 |
+   | [Capacitor](/developer-guide/capacitor-sdk/sdk-integration/advanced/jwt-authentication) | 7.1.0 |
 2. **Public and Private Key Pair**: A key pair must be generated that meets the technical requirements below. The **Private Key** must be stored securely on your server, while the **Public Key** will be uploaded to the MoEngage dashboard.
    | Requirement | Specification |
    | --- | --- |
    | Format | Must be in the standard Privacy Enhanced Mail (PEM) format, enclosed within -----BEGIN PUBLIC KEY----- and -----END PUBLIC KEY----- headers. |
    | Content | The string between the headers must be a valid, non-empty Base64 encoded key. |
-   | Algorithm | MoEngage supports RSA256 and RSA512. It is mandatory to be mentioned in the JWT header. |
+   | Algorithm | MoEngage supports RS256 and RS512. The algorithm must be set in the JWT header. |
    | Security | The RSA key must have a minimum size of 2048 bits. |
    <Warning>
      Remember to keep your private keys private. Never expose or hard-code your private key in your app or website. Anyone who knows your private key can impersonate or create users on behalf of your application.
@@ -138,11 +146,11 @@ Before you begin the JWT authentication, ensure you have the following:
 
 Select the enforcement mode for validating SDK requests:
 
-1. In the **Secure SDK Requests with JWT** section, select one of the three enforcement modes
+1. In the **Secure SDK Requests with JWT** section, select one of the two enforcement modes:
    - **Disabled (Default)**: This is the default state. No authentication is performed. All SDK requests are processed.
-   - **Required (Recommended)**: MoEngage strictly validates all requests and rejects any request with a missing or invalid signature. Enable this only after successful testing. <img src="/images/moengage_c0c49c.png" />
+   - **Required (Recommended)**: MoEngage validates every event-tracking and user-attribute request sent from a JWT-capable app version for an **identified user**, and rejects any such request that carries a missing or invalid signature. Requests from guest users and the SDK's background syncs are not validated by JWT. Enable this only after successful testing. <img src="/images/moengage_c0c49c.png" />
      <Warning>
-       MoEngage recommends **Required (Recommended)** mode. Before you enable **Required (Recommended)** mode, ensure your development team has fully rolled out the updated app to your users. After this mode is active, any data sent from older app versions that do not have the JWT signature will be permanently blocked.
+       **Required** mode only protects traffic from JWT-capable app versions. Requests sent by older app versions that pre-date JWT support do not reach the JWT-enforcing gateway and continue to be processed. Until your userbase is fully upgraded to a JWT-capable app version, Required mode does not block impersonation or unauthenticated data from those older versions. Roll out the updated app widely before you enable Required mode.
      </Warning>
 
 ### Step 3: Add Your Public Key
@@ -160,10 +168,24 @@ Finally, save your settings to activate the configuration.
    The **Update your configuration** dialog box appears.
 2. Click **Confirm** to apply your configuration. <img src="/images/moengage_51aa21.png" /> Your configuration is saved successfully.
 
+# Roll Out SDK Authentication
+
+Use the following rollout path to move an existing integration to Required mode without losing data:
+
+1. **Upgrade the SDK.** Update your app to the minimum JWT-capable version listed in [Meet Prerequisites](#step-1-meet-prerequisites).
+2. **Ship the app with JWT enabled.** Keep the workspace in **Disabled** mode, generate your key pair, and release an app build that passes a JWT to the SDK. The SDK does not read the workspace mode, so a JWT-enabled build attaches the token in every mode. This lets you validate your token-issuing server against a Disabled workspace without affecting incoming data. Only deploy a build with JWT enabled after it is actually fetching and passing tokens. See [What happens if the SDK has no token yet?](#faqs) for the on-device behavior.
+3. **Monitor adoption.** Required mode enforces JWT only on traffic from JWT-capable app versions, so track how much of your traffic still comes from older versions before you switch modes. MoEngage does not surface an adoption dashboard for SDK Authentication. To monitor adoption manually:
+   1. In the left navigation menu, click **Analyze** \> **Behavior**.
+   2. Create a new report for the **App/Site Opened** event (or any high-volume event your app tracks).
+   3. Add a **Group by** or filter on the **SDK Version** user attribute.
+   4. Compare the volume of events on JWT-capable app versions against older versions to see what share of your traffic has upgraded.
+4. **Switch to Required.** After most of your traffic is on a JWT-capable version, change the mode to **Required**. No app rebuild, SDK re-initialization, or user re-login is required. The switch takes effect on the next request from each device. Traffic from any remaining older app versions continues to be accepted. Ensure your app already handles authentication errors and refreshes tokens, because any expired tokens begin to be rejected immediately after the switch.
+5. **Roll back if needed.** If your token-issuing server fails, set the mode back to **Disabled** from the same page. The SDK continues to attach tokens where it already does, but the server stops enforcing them.
+
 # FAQs
 
 <Accordion title="What happens to users on older versions of my app if I enable the 'Required' mode?">
-  Data sent from older app versions that don't have SDK authentication will be rejected and permanently lost. We strongly recommend you ensure most of your users have upgraded to the latest app version before enabling this mode.
+  Required mode enforces JWT only on traffic that reaches the JWT-enforcing gateway. Requests from app versions that pre-date JWT support do not reach this gateway and continue to be processed. Required mode starts protecting users on a given app version only after that version ships with a JWT-capable SDK.
 </Accordion>
 
 <Accordion title="What should I do if my server has a problem and can't generate tokens?">
@@ -176,4 +198,26 @@ Finally, save your settings to activate the configuration.
 
 <Accordion title="Can I use SDK authentication for anonymous (non-logged-in) users?">
   No. SDK authentication is designed to verify requests only from known, logged-in users. Data from anonymous users will be processed without authentication.
+</Accordion>
+
+<Accordion title="What happens if the SDK has no token yet?">
+  Events are always stored on the device. JWT never stops tracking. The next outgoing network call behaves as follows:
+
+  - For an identified user, with the app in the foreground and no token available, the SDK blocks the call on the device and notifies your authentication-error listener with the `TOKEN_NOT_AVAILABLE` error. The batch waits on the device and is sent after your app calls `passAuthenticationDetails` with a valid token.
+  - For a guest (anonymous) user, the call is sent without a token.
+  - Background syncs are sent without a token.
+
+  Each blocked attempt adds to the batch's retry count. If the SDK keeps retrying without ever receiving a token, the batch is discarded after **1,000 attempts** (the `maxReportAddBatchRetry` cap), with no further callback. Ensure that your app passes a token promptly after sign-in to avoid losing data.
+</Accordion>
+
+<Accordion title="Does the SDK attach a JWT while the workspace is in Disabled mode?">
+  Yes. The SDK does not read the enforcement mode set on the dashboard. If your app is built with JWT enabled, the SDK attaches the token to every eligible request in both **Disabled** and **Required** mode. This means you can deploy a JWT-capable build in advance and switch the workspace to **Required** later, without re-releasing the app.
+</Accordion>
+
+<Accordion title="Do I need to re-release the app when I switch to Required mode?">
+  No. The SDK does not read the enforcement mode, so switching the workspace from **Disabled** to **Required** takes effect on the next request from each device. No new app build, SDK re-initialization, or user re-login is required. Confirm that the app already handles authentication errors and refreshes expired tokens, because expired tokens start being rejected immediately after the switch.
+</Accordion>
+
+<Accordion title="Is there a log-only or phased rollout mode?">
+  No. SDK Authentication supports only two modes: **Disabled** and **Required**. There is no monitor-only mode that logs or reports invalid signatures without rejecting requests, and no built-in way to enforce JWT on a percentage of traffic. To phase your rollout, keep the workspace in **Disabled** mode while you ship a JWT-capable app build and validate your token-issuing server, then switch to **Required** after adoption of the new build is high enough. To request a monitor-only mode, contact your Customer Success Manager (CSM).
 </Accordion>
